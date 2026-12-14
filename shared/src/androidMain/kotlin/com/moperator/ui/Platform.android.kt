@@ -3,7 +3,11 @@ package com.moperator.ui
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.systemBarsPadding
+import android.content.Context
+import android.content.Intent
 import android.net.Uri
+import android.provider.MediaStore
+import com.moperator.media.Analyzer
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
@@ -26,6 +30,11 @@ actual fun cutoutRects(): List<Rect> =
     LocalView.current.rootWindowInsets?.displayCutout?.boundingRects.orEmpty().map {
         Rect(it.left.toFloat(), it.top.toFloat(), it.right.toFloat(), it.bottom.toFloat())
     }
+
+private object CaptureClip : ActivityResultContracts.CaptureVideo() {
+    override fun createIntent(context: Context, input: Uri): Intent =
+        super.createIntent(context, input).putExtra(MediaStore.EXTRA_DURATION_LIMIT, Analyzer.MAX_SEC)
+}
 
 @Composable
 actual fun rememberVideoSources(onFile: (File) -> Unit, onError: (String) -> Unit): VideoSources {
@@ -55,7 +64,7 @@ actual fun rememberVideoSources(onFile: (File) -> Unit, onError: (String) -> Uni
     }
     // RECORD WITH CAMERA: the phone's own camera app films; the clip comes back here
     val shot = remember { File(ctx.cacheDir, "cap.mp4") }
-    val camera = rememberLauncherForActivityResult(ActivityResultContracts.CaptureVideo()) { ok ->
+    val camera = rememberLauncherForActivityResult(CaptureClip) { ok ->
         if (ok && shot.length() > 0) {
             val file = File(ctx.cacheDir, "cap_${System.currentTimeMillis()}.mp4")
             if (shot.renameTo(file)) {
@@ -67,8 +76,20 @@ actual fun rememberVideoSources(onFile: (File) -> Unit, onError: (String) -> Uni
         VideoSources(
             pick = { picker.launch(arrayOf("video/*")) },
             record = {
-                shot.delete()
-                camera.launch(FileProvider.getUriForFile(ctx, "com.moperator.files", shot))
+                try {
+                    if (shot.exists() && !shot.delete()) {
+                        onError("Could not prepare the video file")
+                    } else {
+                        val uri = FileProvider.getUriForFile(ctx, ctx.packageName + ".files", shot)
+                        camera.launch(uri)
+                    }
+                } catch (e: android.content.ActivityNotFoundException) {
+                    onError("No camera app available")
+                } catch (e: SecurityException) {
+                    onError("Camera access denied")
+                } catch (e: IllegalArgumentException) {
+                    onError("Could not prepare the video file")
+                }
             },
         )
     }
