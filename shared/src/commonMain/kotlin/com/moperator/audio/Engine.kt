@@ -529,9 +529,9 @@ class Engine(private val song: Song) {
                 for ((i, s) in clip.slices.withIndex()) if (s != null && s.length > 0 && s.pitched && abs(target - s.midi) < nearest + .9f) {
                     if (pick-- == 0) { sliceIdx = i; break }
                 }
-            } else if (clip.slices.getOrNull(sliceIdx) == null) sliceIdx = clip.firstSlice()
+            } else if (clip.playableSlice(sliceIdx) == null) sliceIdx = clip.firstSlice()
         }
-        val slice = clip.slices.getOrNull(sliceIdx) ?: return
+        val slice = clip.playableSlice(sliceIdx) ?: return
         var semis = tr.tuneSemis().toFloat()
         if (tr.mode == MODE_KEYS) {
             val ref = if (slice.midi.isNaN()) 60f + song.key else slice.midi

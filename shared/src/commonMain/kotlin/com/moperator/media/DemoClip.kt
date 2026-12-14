@@ -22,6 +22,12 @@ object DemoClip {
     )
     private val COLORS = intArrayOf(0xFFFF4F1A.toInt(), 0xFFFFC400.toInt(), 0xFF3D7DFF.toInt(), 0xFF2BD47D.toInt(), 0xFFE8E6E1.toInt())
 
+    /** The demo has known half-second sounds instead of a classifier timeline. */
+    internal fun categoryAt(slice: Slice): Int {
+        val center = slice.start + minOf(slice.length, SR) / 2
+        return CATS[(center / (SR / 2)).coerceIn(CATS.indices)]
+    }
+
     fun build(): Clip {
         val per = SR / 2
         val pcm = FloatArray(per * 16)

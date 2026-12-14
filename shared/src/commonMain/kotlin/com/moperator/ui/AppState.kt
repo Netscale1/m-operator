@@ -528,7 +528,7 @@ class AppState(
         val tr = selTrack
         if (tr.mode == MODE_SLICE) {
             val clip = tr.clip
-            tr.root = if (clip?.slices?.getOrNull(padSel[track]) != null) padSel[track] else clip?.firstSlice() ?: 0
+            tr.root = if (clip?.playableSlice(padSel[track]) != null) padSel[track] else clip?.firstSlice() ?: 0
             tr.mode = MODE_KEYS
             noteSel[track] = padSel[track] xor 12
         } else {
@@ -547,7 +547,8 @@ class AppState(
 
     // ------------------------------------------------------------ keypad
 
-    fun padDown(k: Int) {
+    /** SLICES in EDIT auditions the sample even though EDIT arms recording. */
+    fun padDown(k: Int, audition: Boolean = false) {
         heldPads.add(k)
         val t = track
         when {
@@ -560,9 +561,10 @@ class AppState(
                 if (liveRec && !playing) transport(true)
                 syncHeldFx()
             }
-            !melodic && selTrack.clip?.slices?.getOrNull(k) == null && !edit -> padSel[t] = k
-            liveRec -> {
-
+            !melodic && selTrack.clip?.playableSlice(k) == null && (!edit || audition) -> {
+                padSel[t] = k
+            }
+            liveRec && !audition -> {
                 if (!playing) transport(true)
                 if (melodic) noteSel[t] = k else padSel[t] = k
                 engine.record(t, k)
@@ -572,7 +574,7 @@ class AppState(
                 engine.trigger(t, k)
             }
         }
-        if (!edit && !fxPanel) focusSlice()
+        if ((!edit || audition) && !fxPanel) focusSlice()
         bump()
     }
 
@@ -612,10 +614,10 @@ class AppState(
 
     fun padUp(k: Int) {
         if (!heldPads.remove(k)) return
-        if (edit) return
         if (fxPanel) {
             syncHeldFx()
         } else {
+            if (edit) return
             // The first drum and lowest key can gate a voice on its first use.
             val first = if (melodic) 12 else 0
             if (k == first) engine.release(track, k, firstUseOnly = true)
@@ -689,8 +691,6 @@ class AppState(
         if (copyMode) {
             playing = false
             engine.transport(false)
-            updateRecording()
-            activateChain(chain)
             for (target in picks) song.copyPattern(copySource, target)
             releasePattern()
             pattern = engine.currentPattern
@@ -700,6 +700,8 @@ class AppState(
             picks.clear()
             heldPatterns.clear()
             copyMode = true
+            updateRecording()
+            activateChain(chain)
             linkPosition = 0
         }
         bump()
@@ -708,9 +710,9 @@ class AppState(
     fun toggleLink() {
         linkMode = !linkMode
         heldPatterns.clear()
+        if (copyMode) releasePattern()
         if (!copyMode) picks.clear()
         if (linkMode) {
-        if (copyMode) releasePattern()
             linkList.clear()
             linkList.addAll(chain.toList())
             linkStarted = playing
@@ -791,22 +793,30 @@ class AppState(
         val s = editSlice() ?: return
         if (which == 0) s.start = sample.coerceIn(0, s.end)
         else s.end = sample.coerceIn(s.start, clip.pcm.size)
-        if (clip.id != DemoClip.ID) clip.analysis?.update(clip.pcm, clip.slices, s)
+        refreshSlice(clip, s, commit = false)
         bump()
     }
 
     /** After a trim: re-listen to the slice (pictogram family, pitch) and save the slice table. */
     fun commitSlice(clip: com.moperator.media.Clip? = selTrack.clip, pad: Int = editPad) {
-        if (clip == null) return
-        val s = clip.slices.getOrNull(pad) ?: return
-        if (clip.id != DemoClip.ID) {
-            if (clip.analysis != null) clip.analysis.update(clip.pcm, clip.slices, s)
-            else {
-                val fresh = Analyzer.classify(clip.pcm, s.start, s.end)
-                s.category = fresh.category
-                s.midi = fresh.midi
+    private fun refreshSlice(clip: Clip, slice: Slice, commit: Boolean) {
+        if (slice.length <= 0) return
+        when {
+            clip.id == DemoClip.ID -> slice.category = DemoClip.categoryAt(slice)
+            clip.analysis != null -> clip.analysis.update(clip.pcm, clip.slices, edited = slice)
+            else -> {
+                val fresh = Analyzer.classify(clip.pcm, slice.start, slice.end)
+                slice.category = fresh.category
+                if (slice.sound?.category != fresh.category) slice.sound = null
+                // Keep the legacy pitch update on release, independent of the live icon.
+                if (commit) slice.midi = fresh.midi
             }
         }
+    }
+
+        if (clip == null) return
+        val s = clip.slices.getOrNull(pad) ?: return
+        refreshSlice(clip, s, commit = true)
         saveSlices(clip)
         bump()
     }
@@ -841,7 +851,7 @@ class AppState(
                 padSel[t] = clip.firstSlice()
                 val tonal = autoGenerate && clip.mostlyMelodic
                 tr.mode = if (tonal) MODE_KEYS else MODE_SLICE
-                tr.root = clip.slices.indexOfFirst { it?.pitched == true }.takeIf { it >= 0 } ?: clip.firstSlice()
+                tr.root = clip.slices.indexOfFirst { it?.pitched == true && it.length > 0 }.takeIf { it >= 0 } ?: clip.firstSlice()
                 tr.tune = 0.5f
                 if (autoGenerate) {
                     busyProgress = 0.9f

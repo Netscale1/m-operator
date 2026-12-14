@@ -81,7 +81,10 @@ class Clip(
 
     val sliceCount get() = slices.count { it != null }
 
-    fun firstSlice() = slices.indexOfFirst { it != null }.coerceAtLeast(0)
+    // Keep a collapsed cut in its slot so the editor can reopen it at the same sample.
+    fun playableSlice(pad: Int) = slices.getOrNull(pad)?.takeIf { it.length > 0 }
+
+    fun firstSlice() = slices.indexOfFirst { it != null && it.length > 0 }.coerceAtLeast(0)
 }
 
 object Category {

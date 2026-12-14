@@ -26,8 +26,11 @@ class AudioFeatures(
     fun update(pcm: FloatArray, slices: Array<Slice?>, edited: Slice? = null) {
         for (slice in slices) {
             if (slice == null || slice.end <= slice.start) continue
-            if (sounds.isEmpty()) slice.category = Analyzer.classify(pcm, slice.start, slice.end).category
-            else if (slice.sound == null || slice === edited) {
+            if (edited != null && slice !== edited) continue
+            if (sounds.isEmpty()) {
+                slice.category = Analyzer.classify(pcm, slice.start, slice.end).category
+                if (slice.sound?.category != slice.category) slice.sound = null
+            } else if (slice.sound == null || slice === edited) {
                 val time = (slice.start + minOf(slice.length / 2, SR / 2)).toFloat() / SR
                 val frame = ((time - soundOffset) / 0.4875f).toInt().coerceIn(sounds.indices)
                 slice.sound = sounds[frame]

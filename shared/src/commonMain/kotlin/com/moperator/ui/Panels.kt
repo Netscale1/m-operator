@@ -452,16 +452,27 @@ fun SlicePage(state: AppState) {
             val down = awaitFirstDown(requireUnconsumed = false)
             val handles = mutableMapOf<androidx.compose.ui.input.pointer.PointerId, Int>()
             var edited = false
+            fun move(edge: Int, x: Float) {
+                val sl = state.editSlice() ?: return
+                val other = if (edge == 1) sl.start else sl.end
+                // Avoid a one-sample sliver when the handles land on the same display pixel.
+                state.moveSliceEdge(edge, if (abs(x - xOf(other)) <= .5f) other else sampleAt(x))
+                edited = true
+            }
             fun grab(c: androidx.compose.ui.input.pointer.PointerInputChange) {
                 val sl = state.editSlice() ?: return
                 if (c.position.y < size.height * (5f / 6)) return
                 val edge = if (abs(c.position.x - xOf(sl.end)) < abs(c.position.x - xOf(sl.start))) 1 else 0
                 val x = xOf(if (edge == 0) sl.start else sl.end)
                 if (abs(c.position.x - x) < size.width / 24f) {
-                    handles.entries.removeAll { it.value == edge }
-                    handles[c.id] = edge
-                    state.moveSliceEdge(edge, sampleAt(c.position.x))
-                    edited = true
+                    if (sl.length == 0 && handles.isEmpty()) {
+                        // A tap keeps the slot empty. Drag direction chooses the edge to restore.
+                        handles[c.id] = -1
+                    } else {
+                        handles.entries.removeAll { it.value == edge }
+                        handles[c.id] = edge
+                        move(edge, c.position.x)
+                    }
                 }
             }
             grab(down)
@@ -483,9 +494,16 @@ fun SlicePage(state: AppState) {
                     }
                     event.changes.forEach { c ->
                         handles[c.id]?.let { edge ->
-                            if (c.position != c.previousPosition) {
-                                state.moveSliceEdge(edge, sampleAt(c.position.x))
-                                edited = true
+                            if (c.position.x != c.previousPosition.x) {
+                                if (edge >= 0) move(edge, c.position.x)
+                                else {
+                                    val dx = c.position.x - down.position.x
+                                    if (abs(dx) > viewConfiguration.touchSlop) {
+                                        val side = if (dx > 0) 1 else 0
+                                        handles[c.id] = side
+                                        move(side, c.position.x)
+                                    }
+                                }
                             }
                         }
                         if (!c.pressed) handles.remove(c.id)
