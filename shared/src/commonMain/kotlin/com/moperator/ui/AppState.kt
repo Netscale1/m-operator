@@ -344,6 +344,19 @@ class AppState(
         showFile = false
     }
 
+    fun renameProject(id: String, input: String): Boolean {
+        val name = input.trim()
+        val index = projects.indexOfFirst { it.id == id }
+        if (index < 0 || name.isEmpty() || busy != null) return false
+        val old = projects[index]
+        if (name == old.name) return true
+        val contents = if (id == projectId) song.toJson() else projectStore.load(id) ?: return false
+        if (runCatching { projectStore.save(id, name, contents) }.isFailure) return false
+        if (id == projectId) projectName = name
+        projects[index] = ProjectInfo(id, name, old.modified, old.tracks)
+        return true
+    }
+
     fun selectFile(id: String) {
         fileSel = id
     }
@@ -604,6 +617,7 @@ class AppState(
     fun padUp(k: Int) {
         if (!heldPads.remove(k)) return
         if (fxPanel) {
+            if (edit) return
             syncHeldFx()
         } else {
             // The first drum and lowest key can gate a voice on its first use.
@@ -617,7 +631,6 @@ class AppState(
         if (liveRec && !playing) transport(true)
         val v = xyPack(x, y)
         engine.xyLive[xyTrack] = v
-            if (edit) return
         updateRecording()
     }
 
@@ -678,6 +691,15 @@ class AppState(
 
     fun toggleCopy() {
         if (copyMode) {
+            for (target in picks) song.copyPattern(copySource, target)
+            releasePattern()
+            pattern = engine.currentPattern
+        } else {
+            // COPY stops LINK at its first entry and leaves the arrangement intact.
+            copySource = chain.first()
+            picks.clear()
+            heldPatterns.clear()
+            copyMode = true
             playing = false
             engine.transport(false)
             updateRecording()
@@ -688,18 +710,10 @@ class AppState(
     }
 
     fun toggleLink() {
+        if (copyMode) releasePattern()
         linkMode = !linkMode
         heldPatterns.clear()
         if (!copyMode) picks.clear()
-            for (target in picks) song.copyPattern(copySource, target)
-            releasePattern()
-            pattern = engine.currentPattern
-        } else {
-            // COPY stops LINK at its first entry and leaves the arrangement intact.
-            copySource = chain.first()
-            picks.clear()
-            heldPatterns.clear()
-            copyMode = true
         if (linkMode) {
             linkList.clear()
             linkList.addAll(chain.toList())
@@ -710,7 +724,6 @@ class AppState(
         bump()
     }
 
-        if (copyMode) releasePattern()
     // ------------------------------------------------------------ mixer / tempo
 
     fun setVolume(t: Int, v: Float) {
@@ -786,12 +799,6 @@ class AppState(
         bump()
     }
 
-    /** After a trim: re-listen to the slice (pictogram family, pitch) and save the slice table. */
-    fun commitSlice(clip: com.moperator.media.Clip? = selTrack.clip, pad: Int = editPad) {
-        if (clip == null) return
-        val s = clip.slices.getOrNull(pad) ?: return
-        refreshSlice(clip, s, commit = true)
-        saveSlices(clip)
     private fun refreshSlice(clip: Clip, slice: Slice, commit: Boolean) {
         if (slice.length <= 0) return
         when {
@@ -807,6 +814,12 @@ class AppState(
         }
     }
 
+    /** After a trim: re-listen to the slice (pictogram family, pitch) and save the slice table. */
+    fun commitSlice(clip: com.moperator.media.Clip? = selTrack.clip, pad: Int = editPad) {
+        if (clip == null) return
+        val s = clip.slices.getOrNull(pad) ?: return
+        refreshSlice(clip, s, commit = true)
+        saveSlices(clip)
         bump()
     }
 

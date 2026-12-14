@@ -2,7 +2,23 @@ package com.moperator.ui
 
 import com.moperator.gfx.Paint
 import com.moperator.gfx.PaintAlign
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.window.Dialog
+import androidx.compose.runtime.key
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -49,23 +65,27 @@ import com.moperator.media.ProjectInfo
  */
 @Composable
 fun FileScreen(state: AppState) {
+    var renaming by remember { mutableStateOf<ProjectInfo?>(null) }
+    renaming?.let { project ->
+        RenameProject(project.name, { state.renameProject(project.id, it) }) { renaming = null }
+    }
     var licenses by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     if (licenses) return Licenses { licenses = false }
     if (confirmDelete) return ConfirmDelete(onAbort = { confirmDelete = false }) { confirmDelete = false; state.deleteProject(state.fileSel) }
     Column(Modifier.fillMaxSize().background(CREAM).barsPadding()) {
-        Row(Modifier.fillMaxWidth().padding(start = 72.dp, end = 22.dp, top = 14.dp, bottom = 28.dp), verticalAlignment = Alignment.CenterVertically) {
-            Label("NEW", 16.sp, INK, Modifier.clickable { state.newProject() }.padding(6.dp), spacing = 0.sp, literal = true, plain = true)
-            Spacer(Modifier.width(10.dp))
-            Label("LICENSES", 16.sp, INK, Modifier.clickable { licenses = true }.padding(6.dp), spacing = 0.sp, literal = true, plain = true)
+        Row(Modifier.fillMaxWidth().padding(start = 25.dp, end = 22.dp, top = 20.dp, bottom = 22.dp), verticalAlignment = Alignment.CenterVertically) {
+            Label("NEW", 16.sp, INK, Modifier.clickable(interactionSource = null, indication = null) { state.newProject() }.padding(6.dp), spacing = 0.sp, literal = true, plain = true)
+            Spacer(Modifier.width(5.dp))
+            Label("LICENSES", 16.sp, INK, Modifier.clickable(interactionSource = null, indication = null) { licenses = true }.padding(6.dp), spacing = 0.sp, literal = true, plain = true)
             Spacer(Modifier.weight(1f))
-            Column(Modifier.clickable { state.closeFile() }.padding(6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Column(Modifier.clickable(interactionSource = null, indication = null) { state.closeFile() }.padding(6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Label("DONE", 16.sp, INK, spacing = 0.sp, literal = true, plain = true)
                 Box(Modifier.width(46.dp).height(3.dp).background(ORANGE))
             }
         }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-            state.projects.forEach { p -> SongRow(state, p) }
+            state.projects.forEach { p -> SongRow(state, p) { renaming = p } }
         }
 
         if (state.fileSel.isNotEmpty()) FileBar(state) { confirmDelete = true }
@@ -73,12 +93,42 @@ fun FileScreen(state: AppState) {
 }
 
 @Composable
-private fun SongRow(state: AppState, p: ProjectInfo) {
+private fun RenameProject(name: String, save: (String) -> Boolean, close: () -> Unit) {
+    var text by remember { mutableStateOf(TextFieldValue(name, TextRange(0, name.length))) }
+    var failed by remember { mutableStateOf(false) }
+    val focus = remember { FocusRequester() }
+    fun submit() {
+        if (text.text.isBlank()) return
+        if (save(text.text)) close() else failed = true
+    }
+    Dialog(onDismissRequest = close) {
+        Column(Modifier.fillMaxWidth().background(CREAM, RoundedCornerShape(14.dp)).padding(20.dp)) {
+            Label("RENAME PROJECT", 14.sp, INK)
+            Spacer(Modifier.height(16.dp))
+            BasicTextField(text, { text = it; failed = false },
+                Modifier.fillMaxWidth().focusRequester(focus).background(Color.White).padding(12.dp),
+                singleLine = true, textStyle = TextStyle(color = INK, fontSize = 17.sp),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { submit() }))
+            LaunchedEffect(Unit) { focus.requestFocus() }
+            if (failed) Label("Could not save project", 13.sp, Color(Pal.CRIMSON), literal = true)
+            Row(Modifier.fillMaxWidth().padding(top = 12.dp)) {
+                Label("CANCEL", 14.sp, INK, Modifier.clickable(interactionSource = null, indication = null, onClick = close).padding(10.dp))
+                Spacer(Modifier.weight(1f))
+                Label("SAVE", 14.sp, if (text.text.isBlank()) MUTED else NAVY,
+                    Modifier.clickable(interactionSource = null, indication = null, enabled = text.text.isNotBlank()) { submit() }.padding(10.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun SongRow(state: AppState, p: ProjectInfo, rename: () -> Unit) {
     val loaded = p.id == state.projectId
     val selected = p.id == state.fileSel
-    Column(Modifier.fillMaxWidth().clickable { state.selectFile(p.id) }.padding(vertical = 6.dp)) {
+    Column(Modifier.fillMaxWidth().clickable(interactionSource = null, indication = null) { state.selectFile(p.id) }.padding(vertical = 6.dp)) {
 
-        Label(p.name, 15.sp, if (selected) INK else MUTED, Modifier.padding(start = 68.dp, bottom = 4.dp), literal = true, plain = true)
+        Label(p.name, 15.sp, if (selected) INK else MUTED, Modifier.padding(start = 68.dp).clickable(interactionSource = null, indication = null, onClick = rename).padding(bottom = 4.dp), literal = true, plain = true)
         // every row sits on a light band
         Row(Modifier.fillMaxWidth().background(Color(0xFFE1DDD7)), verticalAlignment = Alignment.CenterVertically) {
             Canvas(Modifier.width(60.dp).height(76.dp)) {
@@ -135,7 +185,7 @@ private fun Licenses(onDone: () -> Unit) {
     Column(Modifier.fillMaxSize().background(Color(0xFFB7B4BD)).barsPadding()) {
         Row(Modifier.fillMaxWidth().padding(end = 22.dp, top = 14.dp, bottom = 10.dp)) {
             Spacer(Modifier.weight(1f))
-            Label("DONE", 15.sp, Color(0xFF8C8C96), Modifier.clickable(onClick = onDone).padding(6.dp), spacing = 1.sp, literal = true)
+            Label("DONE", 15.sp, Color(0xFF8C8C96), Modifier.clickable(interactionSource = null, indication = null, onClick = onDone).padding(6.dp), spacing = 1.sp, literal = true)
         }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 32.dp)) {
             for ((name, owner) in notices.apache) {
@@ -286,61 +336,78 @@ private fun DrawScope.hatch(c: Color) {
 @Composable
 private fun FileBar(state: AppState, onDelete: () -> Unit) {
     val loaded = state.fileSel == state.projectId
-    Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 18.dp, top = 8.dp, bottom = 22.dp), verticalAlignment = Alignment.CenterVertically) {
-        // COPY: a striped disc
-        Canvas(Modifier.size(42.dp).clickable { state.copyProject() }) {
-            drawCircle(Color(0xFFD9E3EA))
-            clipPath(androidx.compose.ui.graphics.Path().apply { addOval(androidx.compose.ui.geometry.Rect(Offset.Zero, size)) }) {
-                var x = -size.height
-                while (x < size.width) {
-                    drawLine(Color(Pal.TEAL), Offset(x, size.height), Offset(x + size.height, 0f), 3f)
-                    x += 8f
+    Box(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 22.dp), contentAlignment = Alignment.Center) {
+        Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+            // COPY: a striped disc
+            Canvas(Modifier.size(42.dp).clickable(interactionSource = null, indication = null) { state.copyProject() }) {
+                drawCircle(Color(0xFFD9E3EA))
+                clipPath(androidx.compose.ui.graphics.Path().apply { addOval(androidx.compose.ui.geometry.Rect(Offset.Zero, size)) }) {
+                    var x = -size.height
+                    while (x < size.width) {
+                        drawLine(Color(Pal.TEAL), Offset(x, size.height), Offset(x + size.height, 0f), 3f)
+                        x += 8f
+                    }
                 }
+                drawCircle(CREAM, size.width * 0.3f)
+                drawLabel("COPY", size.width / 2, size.height * 0.58f, size.height * 0.2f, Color(Pal.TEAL), PaintAlign.CENTER)
             }
-            drawCircle(CREAM, size.width * 0.3f)
-            drawLabel("COPY", size.width / 2, size.height * 0.58f, size.height * 0.2f, Color(Pal.TEAL), PaintAlign.CENTER)
+            Spacer(Modifier.weight(1f))
+            if (loaded) {
+                Label("EXPORT", 14.sp, INK, Modifier.clickable(interactionSource = null, indication = null) { state.export() }.padding(8.dp), spacing = 0.sp, literal = true, plain = true)
+                Record { state.export() }
+            } else {
+                Label("LOAD", 14.sp, INK, Modifier.clickable(interactionSource = null, indication = null) { state.openProject(state.fileSel) }.padding(8.dp), spacing = 0.sp, literal = true, plain = true)
+                key(state.fileSel) { LoadIcon(Color(0xFF2F6188)) { state.openProject(state.fileSel) } }
+            }
         }
-        Spacer(Modifier.weight(1f))
-        if (loaded) {
-            Label("EXPORT", 14.sp, INK, Modifier.clickable { state.export() }.padding(8.dp), spacing = 0.sp, literal = true, plain = true)
-            Record { state.export() }
-        } else {
-            // DELETE sits in the middle of the bar, LOAD at the right
-            Label("DELETE", 14.sp, INK, Modifier.clickable { onDelete() }.padding(8.dp), spacing = 0.sp, literal = true, plain = true)
-            Spacer(Modifier.weight(1.15f))
-            Label("LOAD", 14.sp, INK, Modifier.clickable { state.openProject(state.fileSel) }.padding(8.dp), spacing = 0.sp, literal = true, plain = true)
-            Disc(Color(Pal.TEAL)) { state.openProject(state.fileSel) }
+        if (!loaded) {
+            Label("DELETE", 14.sp, INK, Modifier.clickable(interactionSource = null, indication = null) { onDelete() }.padding(8.dp), spacing = 0.sp, literal = true, plain = true)
         }
     }
+}
+
+@Composable
+private fun Modifier.discEntrance(): Modifier {
+    val sizeIn = remember { Animatable(0f) }
+    LaunchedEffect(sizeIn) {
+        sizeIn.animateTo(1.16f, tween(267, easing = LinearEasing))
+        sizeIn.animateTo(1f, tween(34, easing = LinearEasing))
+    }
+    return graphicsLayer { scaleX = sizeIn.value; scaleY = sizeIn.value }
 }
 
 @Composable
 private fun Record(onClick: () -> Unit) {
-    Canvas(Modifier.size(42.dp).clickable(onClick = onClick)) {
+    Canvas(Modifier.size(42.dp).clickable(interactionSource = null, indication = null, onClick = onClick).padding(2.dp).discEntrance()) {
         val r = size.minDimension / 2
         drawCircle(Color(0xFFB8952F))
         drawCircle(CREAM, r * 0.32f)
         drawCircle(Color(0xFFB8952F), r * 0.06f)
-        // three fingers on the lower left edge
-        for (i in 0 until 3) {
-            val a = ((52.0 + i * 12.0) * kotlin.math.PI / 180.0)
-            val o = center + Offset((kotlin.math.cos(a) * r * 0.62f).toFloat(), (kotlin.math.sin(a) * r * 0.62f).toFloat())
-            val e = o + Offset((-kotlin.math.cos(a + 0.9) * r * 0.42f).toFloat(), (-kotlin.math.sin(a + 0.9) * r * 0.42f).toFloat())
-            drawLine(CREAM, o, e, r * 0.11f, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+        for (i in -1..1) {
+            val shift = Offset(i * .10f * r, i * .10f * r)
+            val inner = center + Offset(-.30f * r, .30f * r) + shift
+            val outer = center + Offset(-.67f * r, .67f * r) + shift
+            drawLine(CREAM, inner, outer, r * .09f, cap = androidx.compose.ui.graphics.StrokeCap.Round)
         }
     }
 }
 
 @Composable
-private fun Disc(color: Color, onClick: () -> Unit) {
-    Canvas(Modifier.size(42.dp).clickable(onClick = onClick)) {
-        drawCircle(color)
-        drawCircle(INK, size.width * 0.28f)
-        for (i in 0 until 8) {
-            val a = i * kotlin.math.PI / 4
-            drawCircle(color, size.width * 0.055f, center + Offset((kotlin.math.cos(a) * size.width * 0.28f).toFloat(), (kotlin.math.sin(a) * size.width * 0.28f).toFloat()))
-        }
-        drawCircle(CREAM, size.width * 0.07f)
+private fun LoadIcon(color: Color, onClick: () -> Unit) {
+    val progress = remember { Animatable(0f) }
+    LaunchedEffect(progress) {
+        progress.animateTo(1f, tween(1000, easing = LinearEasing))
+    }
+    Canvas(Modifier.size(42.dp).clickable(interactionSource = null, indication = null, onClick = onClick)
+        .padding(2.dp).graphicsLayer {
+            val t = progress.value
+            val remaining = 1f - t
+            rotationZ = 90f * remaining * remaining
+            val growth = (t / .2f).coerceAtMost(1f)
+            scaleX = growth
+            scaleY = growth
+        }) {
+        settingsIcon(color)
     }
 }
 
@@ -348,13 +415,13 @@ private fun Disc(color: Color, onClick: () -> Unit) {
 private fun ConfirmDelete(onAbort: () -> Unit, onConfirm: () -> Unit) {
     val navy = Color(0xFF20255E)
     Box(Modifier.fillMaxSize().background(navy).barsPadding()) {
-        Column(Modifier.align(Alignment.TopEnd).padding(top = 14.dp, end = 22.dp).clickable { onAbort() }.padding(6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(Modifier.align(Alignment.TopEnd).padding(top = 14.dp, end = 22.dp).clickable(interactionSource = null, indication = null) { onAbort() }.padding(6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Label("ABORT", 16.sp, CREAM, spacing = 0.sp, literal = true, plain = true)
             Box(Modifier.width(46.dp).height(3.dp).background(CREAM))
         }
         Label(
             "CONFIRM DELETE", 14.sp, CREAM,
-            Modifier.align(Alignment.Center).background(Color(Pal.ORANGE), RoundedCornerShape(3.dp)).clickable { onConfirm() }.padding(horizontal = 28.dp, vertical = 14.dp),
+            Modifier.align(Alignment.Center).background(Color(Pal.ORANGE), RoundedCornerShape(3.dp)).clickable(interactionSource = null, indication = null) { onConfirm() }.padding(horizontal = 28.dp, vertical = 14.dp),
             spacing = 0.sp, literal = true, plain = true,
         )
     }

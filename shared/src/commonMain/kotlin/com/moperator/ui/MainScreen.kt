@@ -403,16 +403,20 @@ private fun TopBar(state: AppState, width: Dp, height: Dp) {
             drawLabelBox("GUIDE", size.width / 2, size.height * 0.72f, size.height * 0.4f, size.width * 0.84f, NAVY)
         }
         // settings: a grey ring round a black cog with square notches
-        Canvas(position(.885f, .083f).anchor(state, "menu").clickable { state.openFile() }) {
-            val d = size.width
-            drawCircle(UI_GEAR, d * 0.5f)
-            drawCircle(CREAM, d * 0.35f)
-            drawCircle(UI_PLAY, d * 0.29f)
-            for (i in 0 until 8) {
-                rotate(15f + i * 45f, center) {
-                    drawRect(CREAM, Offset(center.x - d * 0.045f, center.y - d * 0.31f), Size(d * 0.09f, d * 0.09f))
-                }
-            }
+        Canvas(position(.885f, .083f).anchor(state, "menu").clickable(interactionSource = null, indication = null) { state.openFile() }) {
+            settingsIcon(UI_GEAR)
+        }
+    }
+}
+
+internal fun androidx.compose.ui.graphics.drawscope.DrawScope.settingsIcon(ring: Color) {
+    val d = size.width
+    drawCircle(ring, d * 0.5f)
+    drawCircle(CREAM, d * 0.35f)
+    drawCircle(UI_PLAY, d * 0.29f)
+    for (i in 0 until 8) {
+        rotate(15f + i * 45f, center) {
+            drawRect(CREAM, Offset(center.x - d * 0.045f, center.y - d * 0.31f), Size(d * 0.09f, d * 0.09f))
         }
     }
 }
