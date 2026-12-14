@@ -61,6 +61,8 @@ import kotlin.math.PI
 import kotlin.math.cos
 
 private val UPPER = listOf("VIDEO", "PATTERN", "MIXER", "TEMPO", "SLICES")
+private const val KEYPADS = 8 // Four tracks with drum and melodic layouts.
+private const val FX_PANEL = KEYPADS * 2
 private val LOWER = listOf("KEYPAD", "XY")
 private val CARD = RoundedCornerShape(18.dp)
 
@@ -72,6 +74,7 @@ fun MainScreen(state: AppState) {
         while (true) withFrameNanos { state.poll(it) }
     }
     val upper = rememberSaveable(saver = CardPager.saver(UPPER.size)) { CardPager(UPPER.size) }
+    val sliceEdit = state.edit && upper.current == 4 && !state.fxPanel
     val lower = rememberSaveable(saver = CardPager.saver(LOWER.size)) { CardPager(LOWER.size) }
     LaunchedEffect(upper.current) {
         if (upper.current == 1) state.releasePattern()
@@ -104,7 +107,7 @@ fun MainScreen(state: AppState) {
                 }
             }
             @Composable fun LowerLabel() {
-                Box(Modifier.width(panelWidth).height(32.2.dp)) { LowerLabels(state, lower) }
+                Box(Modifier.width(panelWidth).height(32.2.dp)) { LowerLabels(state, lower, sliceEdit) }
             }
             @Composable fun UpperPanel() {
                 BoxWithAspect(Modifier.width(panelWidth).anchor(state, "upper")) {
@@ -124,13 +127,26 @@ fun MainScreen(state: AppState) {
             @Composable fun LowerPanel() {
                 BoxWithAspect(Modifier.width(panelWidth).anchor(state, "lower")) {
                     CardRow(lower, pageInset, nestedLayers = true, reach = reach) { page ->
-                        if (page == 1) XyPage(state)
-                        else {
+                        if (page == 1) {
+                            TrackPanels(if (state.edit) 1 else 0, count = 2) { panel, active ->
+                                XyPage(state, interactive = active, editing = panel == 1)
+                            }
+                        } else {
                             state.version
-                            val selected = if (state.fxPanel) 8 else state.track * 2 + if (state.melodic) 1 else 0
-                            TrackPanels(selected, count = 9) { panel, active ->
-                                if (panel == 8) FxPage(state, active)
-                                else KeypadPage(state, panel / 2, active, melodic = panel % 2 == 1)
+                            val keypad = state.track * 2 + if (state.melodic) 1 else 0
+                            // Keep the outgoing artwork independent of the new EDIT/SLICES state.
+                            val selected = when {
+                                state.fxPanel && state.edit -> FX_PANEL + 1
+                                state.fxPanel -> FX_PANEL
+                                state.edit && !sliceEdit -> keypad + KEYPADS
+                                else -> keypad
+                            }
+                            TrackPanels(selected, count = FX_PANEL + 2) { panel, active ->
+                                if (panel >= FX_PANEL) FxPage(state, active, editing = panel == FX_PANEL + 1)
+                                else KeypadPage(
+                                    state, (panel % KEYPADS) / 2, active, melodic = panel % 2 == 1,
+                                    editingSteps = panel >= KEYPADS, sliceEdit = sliceEdit,
+                                )
                             }
                         }
                     }
@@ -404,7 +420,7 @@ private fun TopBar(state: AppState, width: Dp, height: Dp) {
 // ------------------------------------------------------------------ lower labels and bottom bar
 
 @Composable
-private fun LowerLabels(state: AppState, pager: CardPager) {
+private fun LowerLabels(state: AppState, pager: CardPager, sliceEdit: Boolean) {
     state.version
     state.track
     BoxWithConstraints(Modifier.widthIn(max = 520.dp).fillMaxWidth().padding(top = 4.dp)) {
@@ -437,7 +453,7 @@ private fun LowerLabels(state: AppState, pager: CardPager) {
             Box(Modifier.align(if (compact) Alignment.CenterEnd else Alignment.Center)
                 .padding(end = if (compact) modeInset else 0.dp)
                 .graphicsLayer { translationX = (page - pager.offset) * cardWidth * CardPager.PITCH }) {
-                PageLabel(if (page == 1) "XY" else if (state.edit) "EDIT" else if (state.fxPanel) "FX" else "KEYPAD", labelWidth) {
+                PageLabel(if (page == 1) "XY" else if (sliceEdit) "KEYPAD" else if (state.edit) "EDIT" else if (state.fxPanel) "FX" else "KEYPAD", labelWidth) {
                     pager.goTo((pager.current + 1) % pager.count)
                 }
             }

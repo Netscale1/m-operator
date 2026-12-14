@@ -1,4 +1,5 @@
 package com.moperator.ui
+import androidx.compose.ui.graphics.drawscope.Stroke
 
 import com.moperator.gfx.gfx
 import com.moperator.gfx.Paint
@@ -14,8 +15,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -24,8 +25,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Fill
@@ -36,12 +37,11 @@ import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
 import com.moperator.audio.SR
-import com.moperator.audio.MODE_KEYS
 import com.moperator.audio.xyX
 import com.moperator.audio.xyY
 import kotlin.math.roundToInt
@@ -581,12 +581,15 @@ fun Modifier.verticalDrag(onStart: (Offset) -> Unit = {}, onDy: (Float) -> Unit)
 // ------------------------------------------------------------------ lower pages
 
 @Composable
-fun KeypadPage(state: AppState, track: Int = state.track, interactive: Boolean = true, melodic: Boolean = state.song.tracks[track].mode == MODE_KEYS) {
+fun KeypadPage(
+    state: AppState, track: Int, interactive: Boolean, melodic: Boolean,
+    editingSteps: Boolean, sliceEdit: Boolean,
+) {
     state.version
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val cw = maxWidth / 4
         val ch = maxHeight / 4
-        CardCanvas(Modifier.fillMaxSize(), if (state.edit) Color(0xFFD3D7D2) else if (melodic) Color(0xFFD0CDCE) else Color(0xFFD3D5D1)) { layer ->
+        CardCanvas(Modifier.fillMaxSize(), if (editingSteps) Color(0xFFD3D7D2) else if (melodic) Color(0xFFD0CDCE) else Color(0xFFD3D5D1)) { layer ->
             if (layer == 0) { gridLines(4, 4); return@CardCanvas }
             state.frame
             state.version
@@ -598,18 +601,18 @@ fun KeypadPage(state: AppState, track: Int = state.track, interactive: Boolean =
                 val x = (k % 4) * cell.width
                 val y = (k / 4) * cell.height
                 val age = (state.engine.framesRendered - state.engine.padHitFrame[t][k]).toFloat() / SR
-                val pulse = if (state.edit) {
+                val pulse = if (editingSteps) {
                     if (k == state.editorStep) 1f else 0f
                 } else if (k in state.heldPads || age in 0f..0.1f) 1f else 0f
-                if (clip != null && layer > 0) {
+                if (editingSteps || clip != null) {
                     if (pulse > 0.01f) {
-                        scale(1f + (if (state.edit) .1f else .107f) * pulse, Offset(x + cell.width / 2, y + cell.height / 2)) {
-                            keypadCell(state, track, k, x, y, cell, layer, melodic)
+                        scale(1f + (if (editingSteps) .1f else .107f) * pulse, Offset(x + cell.width / 2, y + cell.height / 2)) {
+                            keypadCell(state, track, k, x, y, cell, layer, melodic, editingSteps)
                         }
-                    } else keypadCell(state, track, k, x, y, cell, layer, melodic)
+                    } else keypadCell(state, track, k, x, y, cell, layer, melodic, editingSteps)
                 }
                 // numbers only on drum pads: melodic pads show their note, EDIT shows the steps
-                if (layer == 2 && !state.edit && !(melodic && clip != null)) {
+                if (layer == 2 && !editingSteps && !(melodic && clip != null)) {
                     drawLabel("${k + 1}", x + cell.width * 0.92f, y + cell.height * 0.9f, cell.height * 0.17f, INK, PaintAlign.RIGHT)
                 }
             }
@@ -619,9 +622,23 @@ fun KeypadPage(state: AppState, track: Int = state.track, interactive: Boolean =
                 Modifier
                     .offset(cw * (k % 4), ch * (k / 4))
                     .size(cw, ch)
+                    .then(if (sliceEdit) Modifier.semantics {
+                        contentDescription = "Audition pad ${k + 1}"
+                        onClick {
+                            if (state.selTrack.clip == null) state.openSample()
+                            else {
+                                state.padDown(k, audition = true)
+                                state.padUp(k)
+                            }
+                            true
+                        }
+                    } else Modifier)
                     .then(
-                        if (state.edit && state.selTrack.clip != null) Modifier.stepGesture(state, k)
-                        else Modifier.pressable({ if (state.selTrack.clip == null) state.openSample() else state.padDown(k) }, { state.padUp(k) })
+                        if (editingSteps && state.selTrack.clip != null) Modifier.stepGesture(state, k)
+                        else Modifier.pressable({
+                            if (state.selTrack.clip == null) state.openSample()
+                            else state.padDown(k, audition = sliceEdit)
+                        }, { state.padUp(k) })
                     )
             )
         }
@@ -667,14 +684,14 @@ private fun Modifier.stepGesture(state: AppState, k: Int): Modifier = pointerInp
     }
 }
 
-private fun DrawScope.keypadCell(state: AppState, t: Int, k: Int, x: Float, y: Float, cell: Size, layer: Int, keys: Boolean) {
+private fun DrawScope.keypadCell(state: AppState, t: Int, k: Int, x: Float, y: Float, cell: Size, layer: Int, keys: Boolean, editingSteps: Boolean) {
     val tr = state.song.tracks[t]
-    val clip = tr.clip ?: return
+    val clip = tr.clip
     val song = state.song
 
     val icon = cell.minDimension
     fun picto(pad: Int, alpha: Int = 255) {
-        val s = clip.slices.getOrNull(pad) ?: return
+        val s = clip?.playableSlice(pad) ?: return
         drawIntoCanvas { Picto.draw(it.gfx(), Picto.iconFor(s, pad, t), x + (cell.width - icon) / 2, y + (cell.height - icon) / 2, icon, alpha, layer) }
     }
     fun keyColor(pad: Int): Color {
@@ -689,20 +706,20 @@ private fun DrawScope.keypadCell(state: AppState, t: Int, k: Int, x: Float, y: F
         if (layer == 1) drawCircle(col.copy(alpha = alpha), rr * 0.86f, m, style = androidx.compose.ui.graphics.drawscope.Stroke(rr * 0.24f))
         if (layer == 2) drawLabel(song.solfege(pad), m.x, m.y + rr * 0.27f, rr * 0.72f, INK.copy(alpha = alpha), PaintAlign.CENTER, bold = true)
     }
-    if (!state.edit) {
+    if (!editingSteps) {
         // A pad without a slice stays blank even when selected.
         if (keys) note(k) else picto(k)
         return
     }
 
-    val mask = song.steps[state.pattern][t][k]
+    val mask = if (clip == null) 0 else song.steps[state.pattern][t][k]
     val m = Offset(x + cell.width / 2, y + cell.height / 2)
     val rr = cell.minDimension * 0.4f
     if (mask != 0) {
         val pad = mask.countTrailingZeroBits()
         val ordinal = if (keys) pad xor 12 else pad
         val col = Color(Picto.padColor(t, ordinal))
-        if (layer == 1 && (keys || clip.slices.getOrNull(pad) != null)) drawCircle(col, rr * .78f, m, style = androidx.compose.ui.graphics.drawscope.Stroke(rr * .44f))
+        if (layer == 1 && (keys || clip?.playableSlice(pad) != null)) drawCircle(col, rr * .78f, m, style = androidx.compose.ui.graphics.drawscope.Stroke(rr * .44f))
         if (layer == 2) drawLabel("${ordinal + 1}", m.x, m.y + rr * .27f, rr * .78f, INK, PaintAlign.CENTER)
     } else if (layer == 2) hatchCircle(m, rr, Color(0xFF97979C))
 
@@ -710,26 +727,38 @@ private fun DrawScope.keypadCell(state: AppState, t: Int, k: Int, x: Float, y: F
 
 /** Track XY controls pitch/filter; FX XY selects the video. EDIT exposes both axes per step. */
 @Composable
-fun XyPage(state: AppState, track: Int = state.xyTrack, interactive: Boolean = true) {
+fun XyPage(state: AppState, track: Int = state.xyTrack, interactive: Boolean = true, editing: Boolean = state.edit) {
     var touch by remember { mutableStateOf<Offset?>(null) }
     CardCanvas(
         Modifier
             .fillMaxSize()
-            .pointerInput(state.edit, track, state.pattern, interactive) {
+            .pointerInput(editing, track, state.pattern, interactive) {
                 if (!interactive) return@pointerInput
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
                     val axis = if (down.position.y < size.height / 2f) 0 else 1
-                    if (state.edit && (down.position.x / size.width !in .1f.. .9f ||
+                    if (editing && (down.position.x / size.width !in .1f.. .9f ||
                             down.position.y / size.height - axis * .5f !in .05f.. .45f)) return@awaitEachGesture
                     down.consume()
                     val lane = state.song.xySteps[state.pattern][track]
-                    val before = if (state.edit) lane.copyOf() else null
+                    val before = if (editing) lane.copyOf() else null
                     var completed = false
                     fun at(p: Offset) {
-                        if (state.edit) {
+                        if (editing) {
                             val st = ((p.x / size.width - .1f) / .8f * 16).toInt().coerceIn(0, 15)
-                            val value = 1f - (p.y / size.height - .05f - axis * .5f) / .4f
+                            val distance = size.height * (.25f + axis * .5f) - p.y
+                            // Snap within 2 dp, then smoothly recover the original mapping by 8 dp.
+                            val band = minOf(2.dp.toPx(), size.height * .01f)
+                            val magnitude = abs(distance)
+                            val adjusted = when {
+                                magnitude <= band -> 0f
+                                magnitude >= 4f * band -> distance
+                                else -> {
+                                    val t = (magnitude - band) / (3f * band)
+                                    distance * (1f - (1f - t) * (1f - t))
+                                }
+                            }
+                            val value = .5f + adjusted / (size.height * .4f)
                             state.xyEdit(st, axis, value.coerceIn(0f, 1f))
                             return
                         }
@@ -755,11 +784,11 @@ fun XyPage(state: AppState, track: Int = state.xyTrack, interactive: Boolean = t
             },
         background = Color(0xFFDED4CD),
     ) { layer ->
-        if (state.edit || layer == 2) state.frame
+        if (editing || layer == 2) state.frame
         val w = size.width
         val h = size.height
-        if (!state.edit || layer == 0) xyBackground(w, h, layer)
-        if (state.edit) {
+        if (!editing || layer == 0) xyBackground(w, h, layer)
+        if (editing) {
             state.version
             val lane = state.song.xySteps[state.pattern][track]
             for (axis in 0..1) {
@@ -883,12 +912,53 @@ private fun Modifier.liveFxPad(state: AppState, k: Int) = pointerInput(state, k)
     }
 }
 
+private fun Modifier.fxStepGesture(state: AppState, k: Int): Modifier =
+    pointerInput(state, state.pattern, k) {
+        val increment = 12.dp.toPx()
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false)
+            down.consume()
+            val lane = state.song.fxSteps[state.pattern]
+            val before = lane[k]
+            val initial = if (before == 0) state.fxSelected else before.countTrailingZeroBits()
+            fun set(mask: Int) {
+                if (lane[k] != mask) {
+                    lane[k] = mask
+                    state.bump()
+                }
+            }
+            if (before == 0) set(1 shl initial)
+            var completed = false
+            var dragged = false
+            try {
+                while (true) {
+                    val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+                    if (change.isConsumed) break
+                    val dy = down.position.y - change.position.y
+                    if (abs(dy) > viewConfiguration.touchSlop) dragged = true
+                    if (dragged) {
+                        val fx = (initial + (dy / increment).roundToInt()).coerceIn(0, 15)
+                        set(if (fx == initial && before != 0) before else 1 shl fx)
+                    }
+                    change.consume()
+                    if (!change.pressed) {
+                        if (!dragged && before != 0) set(0)
+                        completed = true
+                        break
+                    }
+                }
+            } finally {
+                if (!completed) set(before)
+            }
+        }
+    }
+
 @Composable
-fun FxPage(state: AppState, interactive: Boolean = true) {
+fun FxPage(state: AppState, interactive: Boolean = true, editing: Boolean = state.edit) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val cw = maxWidth / 4
         val ch = maxHeight / 4
-        CardCanvas(Modifier.fillMaxSize(), if (state.edit) Color(0xFFD3D7D2) else Color(0xFFD9D2CB)) { layer ->
+        CardCanvas(Modifier.fillMaxSize(), if (editing) Color(0xFFD3D7D2) else Color(0xFFD9D2CB)) { layer ->
             state.version
             state.frame
             if (layer == 0) { gridLines(4, 4); return@CardCanvas }
@@ -896,29 +966,31 @@ fun FxPage(state: AppState, interactive: Boolean = true) {
             for (k in 0 until 16) {
                 val x = (k % 4) * cell.width
                 val y = (k / 4) * cell.height
-                val mask = if (state.edit) state.song.fxSteps[state.pattern][k] else 1 shl k
-                val fx = if (mask == 0) -1 else mask.countTrailingZeroBits()
-                val multiple = mask.countOneBits() > 1
-                val sc = if (state.edit) {
-                    if (k == state.editorStep) 1.1f else 1f
-                } else if (k in state.heldPads || state.engine.effectiveFxMask and (1 shl k) != 0) 1.107f else 1f
-                scale(sc, Offset(x + cell.width / 2, y + cell.height / 2)) {
-                    if (fx < 0) {
-                        if (layer == 2) hatchCircle(Offset(x + cell.width / 2, y + cell.height / 2), cell.minDimension * .4f, Color(0xFF97979C))
-                    } else if (state.edit) {
-                        val center = Offset(x + cell.width / 2, y + cell.height / 2)
-                        val radius = cell.minDimension * .4f
-                        if (layer == 1) drawCircle(Color(if (multiple) Pal.HATCH else Picto.fxColor(fx)), radius * .78f, center, style = androidx.compose.ui.graphics.drawscope.Stroke(radius * .44f))
-                        if (layer == 2) drawLabel(if (multiple) "≡" else "${fx + 1}", center.x, center.y + radius * .27f, radius * .78f, INK, PaintAlign.CENTER)
-                    } else if (layer == 1) {
-                        drawIntoCanvas { Picto.drawFx(it.gfx(), fx, x, y, cell.width) }
+                val center = Offset(x + cell.width / 2, y + cell.height / 2)
+                if (editing) {
+                    val mask = state.song.fxSteps[state.pattern][k]
+                    if (mask == 0) {
+                        if (layer == 2) hatchCircle(center, cell.minDimension * .4f, Color(0xFF97979C))
+                        continue
+                    }
+                    val multiple = mask.countOneBits() > 1
+                    val fx = mask.countTrailingZeroBits()
+                    val radius = cell.minDimension * (if (k == state.editorStep) .44f else .4f)
+                    if (layer == 1) drawCircle(Color(if (multiple) Pal.HATCH else Picto.fxColor(fx)),
+                        radius * .78f, center, style = Stroke(radius * .44f))
+                    if (layer == 2) drawLabel(if (multiple) "≡" else (fx + 1).toString(),
+                        center.x, center.y + radius * .27f, radius * .78f, INK, PaintAlign.CENTER)
+                } else if (layer == 1) {
+                    val active = k in state.heldPads || state.engine.effectiveFxMask and (1 shl k) != 0
+                    scale(if (active) 1.107f else 1f, center) {
+                        drawIntoCanvas { Picto.drawFx(it.gfx(), k, x, y, cell.width) }
                     }
                 }
             }
         }
         if (interactive) for (k in 0 until 16) {
             Box(Modifier.offset(cw * (k % 4), ch * (k / 4)).size(cw, ch)
-                .then(if (state.edit) Modifier.pressable({ state.padDown(k) }, { state.padUp(k) })
+                .then(if (editing) Modifier.fxStepGesture(state, k)
                     else Modifier.liveFxPad(state, k)))
         }
     }
