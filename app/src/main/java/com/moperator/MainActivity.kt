@@ -77,7 +77,7 @@ class MainActivity : ComponentActivity() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         if (state.ready && state.busy != "LOADING") {
-            outState.putBoolean("suspendedLink", state.canRestoreSequence && state.linkMode)
+            outState.putBoolean("suspendedLink", state.sequenceSuspended && state.linkMode)
         }
     }
 

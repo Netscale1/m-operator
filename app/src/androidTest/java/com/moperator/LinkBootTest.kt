@@ -79,7 +79,7 @@ class LinkBootTest : Instrumentation() {
                 state.patternUp(8, true)
                 state.toggleLink()
                 state.toggleLink()
-                check(state.canRestoreSequence && state.chain.contentEquals(intArrayOf(0)))
+                check(state.sequenceSuspended && state.chain.contentEquals(intArrayOf(0)))
                 state.openFile()
                 state.closeFile()
                 requireOriginal()
@@ -91,8 +91,7 @@ class LinkBootTest : Instrumentation() {
             check(files.load(duplicate) == original)
             onMain {
                 state.selectFile(duplicate)
-                state.restoreSequence()
-                check(state.showFile && state.canRestoreSequence)
+                check(state.showFile && state.sequenceSuspended)
                 state.openProject(duplicate)
                 // Keep the main-thread completion pending after the I/O thread switches IDs.
                 val deadline = SystemClock.uptimeMillis() + 2000
@@ -105,37 +104,24 @@ class LinkBootTest : Instrumentation() {
             }
             waitFor { state.busy == null }
             check(state.projectId == duplicate && state.chain.contentEquals(order))
-            check(!state.canRestoreSequence && state.linkOrder == order.toList())
+            check(!state.sequenceSuspended && state.linkOrder == order.toList())
             onMain { state.openProject("a") }
             waitFor { state.busy == null }
             onMain {
-                check(state.projectId == "a" && !state.linkMode && state.canRestoreSequence)
+                check(state.projectId == "a" && !state.linkMode && state.sequenceSuspended)
                 check(state.pattern == 0 && engine.currentPattern == 0)
                 requireOriginal()
                 state.openFile()
-                state.restoreSequence()
-                check(!state.showFile && !state.canRestoreSequence && state.linkMode)
-                check(state.chain.contentEquals(order) && state.linkOrder == order.toList())
-                check(state.pattern == 2 && engine.currentPattern == 2)
+                state.closeFile()
+                check(!state.linkMode && state.chain.contentEquals(intArrayOf(0)))
                 requireOriginal()
                 state.openProject(duplicate)
             }
             waitFor { state.busy == null }
             onMain { state.openProject("a") }
             waitFor { state.busy == null }
-            check(state.chain.contentEquals(order) && !state.canRestoreSequence)
-            log.appendLine("PASS COPY, LOAD, RESTORE LINK, cancelled touches and autosave")
-            onMain { state.newProject() }
-            waitFor { state.busy == null }
-            val fresh = state.projectId
-            check(fresh != "a" && song.bpm == 120f)
-            onMain { state.openProject("a") }
-            waitFor { state.busy == null }
-            check(state.projectId == "a" && song.bpm == 110f)
-            val stored = Song()
-            check(stored.load(checkNotNull(files.load(fresh))))
-            check(stored.bpm == 120f)
-            log.appendLine("PASS NEW at 120 BPM and reopen at saved 110 BPM")
+            check(state.chain.contentEquals(intArrayOf(0)) && state.sequenceSuspended)
+            log.appendLine("PASS COPY, LOAD, suspended sequence, cancelled touches and autosave")
 
             for (saved in listOf(intArrayOf(2), intArrayOf(0), IntArray(128) { (it * 5) % 16 })) {
                 val testId = "sequence-" + saved.size + "-" + saved.first()
@@ -149,11 +135,10 @@ class LinkBootTest : Instrumentation() {
                 waitFor { fresh.ready }
                 onMain {
                     check(fresh.pattern == 0 && fresh.chain.contentEquals(intArrayOf(0)))
-                    check(fresh.canRestoreSequence == !saved.contentEquals(intArrayOf(0)))
+                    check(fresh.sequenceSuspended == !saved.contentEquals(intArrayOf(0)))
                     fresh.openFile()
                     check(files.load(testId) == json)
-                    fresh.restoreSequence()
-                    check(fresh.chain.contentEquals(saved) && player.currentPattern == saved.first())
+                    check(model.chain.contentEquals(saved) && player.currentPattern == 0)
                     fresh.closeFile()
                 }
             }
@@ -164,12 +149,12 @@ class LinkBootTest : Instrumentation() {
             onMain { next.boot(startOnFirstPattern = true) }
             waitFor { next.ready }
             onMain {
-                check(next.canRestoreSequence && next.linkOrder.isEmpty())
+                check(next.sequenceSuspended && next.linkOrder.isEmpty())
                 for (p in listOf(1, 1, 4)) {
                     next.patternDown(p)
                     next.patternUp(p, false)
                 }
-                check(!next.canRestoreSequence && next.chain.contentEquals(intArrayOf(1, 1, 4)))
+                check(!next.sequenceSuspended && next.chain.contentEquals(intArrayOf(1, 1, 4)))
                 next.saveProject()
                 val changed = Song()
                 check(changed.load(checkNotNull(files.load("a"))))
@@ -177,7 +162,7 @@ class LinkBootTest : Instrumentation() {
                 check(changed.fxSteps[3][2] == 9 && changed.xySteps[1][2][0] == 21)
             }
             log.appendLine("PASS deliberate replacement preserves notes, FX and XY")
-            // Recreate the Android activity with the same process, then repeat after restoring.
+            // Recreate the Android activity with the same process, then repeat after explicitly choosing a new LINK.
             val appFiles = ProjectStore(File(targetContext.filesDir, "projects"))
             val project = "p" + System.currentTimeMillis()
             appFiles.save(project, "Recreation", original)
@@ -196,20 +181,23 @@ class LinkBootTest : Instrumentation() {
                 return nextActivity
             }
             waitFor { ui(activity).ready }
-            check(ui(activity).canRestoreSequence && ui(activity).linkMode)
+            check(ui(activity).sequenceSuspended && ui(activity).linkMode)
             val second = recreate(activity)
             onMain {
                 val s = ui(second)
-                check(s.linkMode && s.linkOrder.isEmpty() && s.canRestoreSequence && s.pattern == 0)
-                s.openFile()
-                s.restoreSequence()
+                check(s.linkMode && s.linkOrder.isEmpty() && s.sequenceSuspended && s.pattern == 0)
+                for (p in order) {
+                    s.patternDown(p)
+                    s.patternUp(p, false)
+                }
+                check(!s.sequenceSuspended && s.chain.contentEquals(order))
             }
             val third = recreate(second)
             onMain {
-                check(!ui(third).canRestoreSequence && ui(third).chain.contentEquals(order))
+                check(!ui(third).sequenceSuspended && ui(third).chain.contentEquals(order))
                 third.finish()
             }
-            log.appendLine("PASS recreation with suspended and restored LINK")
+            log.appendLine("PASS recreation with suspended and newly selected LINK")
             // onPause saves before onStop. Do not lose a tap waiting for the next audio callback.
             val pendingSong = Song().apply { bpm = 120f }
             files.save("pending", "Pending", pendingSong.toJson())

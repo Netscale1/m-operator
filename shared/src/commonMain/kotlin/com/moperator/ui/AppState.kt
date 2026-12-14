@@ -248,7 +248,7 @@ class AppState(
     }
 
     // The transport can start on pattern 1 while the project keeps its complete arrangement.
-    var canRestoreSequence by mutableStateOf(false)
+    var sequenceSuspended by mutableStateOf(false)
         private set
 
     private fun resetUi(startOnFirstPattern: Boolean = false) {
@@ -259,11 +259,11 @@ class AppState(
         fxPanel = false
         copyMode = false
         val suspended = prefs.getBoolean("firstPattern.$projectId", false)
-        canRestoreSequence = (startOnFirstPattern || suspended) &&
+        sequenceSuspended = (startOnFirstPattern || suspended) &&
             (song.chain.size > 1 || song.chain[0] != 0)
         linkMode = song.chain.size > 1 && (startOnFirstPattern || !suspended)
         linkList.clear()
-        if (!canRestoreSequence) linkList.addAll(song.chain.toList())
+        if (!sequenceSuspended) linkList.addAll(song.chain.toList())
         linkStarted = false
         heldPatterns.clear()
         picks.clear()
@@ -271,18 +271,7 @@ class AppState(
             padSel[t] = song.tracks[t].clip?.firstSlice() ?: 0
             noteSel[t] = 12
         }
-        activateChain(if (canRestoreSequence) intArrayOf(0) else song.chain)
-    }
-
-    fun restoreSequence() {
-        if (!showFile || fileSel != projectId || busy != null || !canRestoreSequence) return
-        releasePattern()
-        linkMode = song.chain.size > 1
-        linkStarted = false
-        linkList.clear()
-        linkList.addAll(song.chain.toList())
-        applyChain(song.chain)
-        closeFile()
+        activateChain(if (sequenceSuspended) intArrayOf(0) else song.chain)
     }
 
     fun saveProject() {
@@ -293,8 +282,8 @@ class AppState(
         projectStore.save(projectId, projectName, song.toJson())
         // LOAD remembers the transport choice without shortening the stored sequence.
         val key = "firstPattern.$projectId"
-        if (prefs.getBoolean(key, false) != canRestoreSequence) {
-            prefs.putBoolean(key, canRestoreSequence)
+        if (prefs.getBoolean(key, false) != sequenceSuspended) {
+            prefs.putBoolean(key, sequenceSuspended)
         }
     }
 
@@ -617,7 +606,6 @@ class AppState(
         if (fxPanel) {
             syncHeldFx()
         } else {
-            if (edit) return
             // The first drum and lowest key can gate a voice on its first use.
             val first = if (melodic) 12 else 0
             if (k == first) engine.release(track, k, firstUseOnly = true)
@@ -629,6 +617,7 @@ class AppState(
         if (liveRec && !playing) transport(true)
         val v = xyPack(x, y)
         engine.xyLive[xyTrack] = v
+            if (edit) return
         updateRecording()
     }
 
@@ -676,7 +665,7 @@ class AppState(
 
     private fun applyChain(c: IntArray) {
         song.chain = c
-        canRestoreSequence = false
+        sequenceSuspended = false
         activateChain(c)
     }
 
@@ -691,15 +680,6 @@ class AppState(
         if (copyMode) {
             playing = false
             engine.transport(false)
-            for (target in picks) song.copyPattern(copySource, target)
-            releasePattern()
-            pattern = engine.currentPattern
-        } else {
-            // COPY stops LINK at its first entry and leaves the arrangement intact.
-            copySource = chain.first()
-            picks.clear()
-            heldPatterns.clear()
-            copyMode = true
             updateRecording()
             activateChain(chain)
             linkPosition = 0
@@ -710,18 +690,27 @@ class AppState(
     fun toggleLink() {
         linkMode = !linkMode
         heldPatterns.clear()
-        if (copyMode) releasePattern()
         if (!copyMode) picks.clear()
+            for (target in picks) song.copyPattern(copySource, target)
+            releasePattern()
+            pattern = engine.currentPattern
+        } else {
+            // COPY stops LINK at its first entry and leaves the arrangement intact.
+            copySource = chain.first()
+            picks.clear()
+            heldPatterns.clear()
+            copyMode = true
         if (linkMode) {
             linkList.clear()
             linkList.addAll(chain.toList())
             linkStarted = playing
-        } else if (!canRestoreSequence) {
+        } else if (!sequenceSuspended) {
             applyChain(intArrayOf(engine.currentPattern))
         }
         bump()
     }
 
+        if (copyMode) releasePattern()
     // ------------------------------------------------------------ mixer / tempo
 
     fun setVolume(t: Int, v: Float) {
@@ -799,6 +788,10 @@ class AppState(
 
     /** After a trim: re-listen to the slice (pictogram family, pitch) and save the slice table. */
     fun commitSlice(clip: com.moperator.media.Clip? = selTrack.clip, pad: Int = editPad) {
+        if (clip == null) return
+        val s = clip.slices.getOrNull(pad) ?: return
+        refreshSlice(clip, s, commit = true)
+        saveSlices(clip)
     private fun refreshSlice(clip: Clip, slice: Slice, commit: Boolean) {
         if (slice.length <= 0) return
         when {
@@ -814,10 +807,6 @@ class AppState(
         }
     }
 
-        if (clip == null) return
-        val s = clip.slices.getOrNull(pad) ?: return
-        refreshSlice(clip, s, commit = true)
-        saveSlices(clip)
         bump()
     }
 

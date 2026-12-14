@@ -302,12 +302,6 @@ private fun FileBar(state: AppState, onDelete: () -> Unit) {
         }
         Spacer(Modifier.weight(1f))
         if (loaded) {
-            if (state.canRestoreSequence) {
-                val label = if (state.song.chain.size > 1) "RESTORE LINK" else "RESTORE ${state.song.chain[0] + 1}"
-                Label(label, 14.sp, INK, Modifier.clickable { state.restoreSequence() }.padding(8.dp),
-                    spacing = 0.sp, literal = true, plain = true)
-                Spacer(Modifier.weight(1f))
-            }
             Label("EXPORT", 14.sp, INK, Modifier.clickable { state.export() }.padding(8.dp), spacing = 0.sp, literal = true, plain = true)
             Record { state.export() }
         } else {
