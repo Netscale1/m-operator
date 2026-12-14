@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -24,6 +25,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Fill
@@ -35,15 +37,16 @@ import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.semantics
 import com.moperator.audio.SR
 import com.moperator.audio.MODE_KEYS
 import com.moperator.audio.xyX
 import com.moperator.audio.xyY
 import kotlin.math.roundToInt
 import com.moperator.video.VideoRenderer
-import kotlin.math.PI
 import kotlin.math.abs
-import kotlin.math.sin
 
 // ------------------------------------------------------------------ shared drawing
 
@@ -133,11 +136,18 @@ private const val PT_TOP = 382.5f / 1200
 private const val PT_LEFT = 245f / 1200
 private const val PT_RIGHT = 965f / 1200
 private const val PT_BOTTOM = 1162.5f / 1200
+private const val LINK_ROWS = 7
+// Eight frames per phase at 60 Hz. Keep the same duration at other refresh rates.
+private const val PATTERN_BLINK_PHASE_NS = 133_333_333L
 private val PT_RING = Color(0xFFA49E9A)
 private val PT_FACE = Color(0xFFE8E4DD)
 
 @Composable
 fun PatternPage(state: AppState) {
+    val blinkOn by remember(state, state.pattern, state.linkPosition, state.copyMode, state.linkMode, state.playing) {
+        val start = state.frame
+        derivedStateOf { ((state.frame - start) / PATTERN_BLINK_PHASE_NS) % 2L == 0L }
+    }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val w = maxWidth
         val h = maxHeight
@@ -147,61 +157,69 @@ fun PatternPage(state: AppState) {
             state.version
             state.step
             stepPreview(state, Offset(size.width * 0.15f, size.height * 0.05f), Size(size.width * 0.8f, size.height * 0.24f), layer)
+            val linked = state.linkMode || state.chain.size > 1
+            val order = if (state.linkMode) state.linkOrder else if (linked) state.chain.asList() else emptyList()
+            val active = if (state.playing) state.linkPosition else 0
             val cellW = size.width * (PT_RIGHT - PT_LEFT) / 4
             val cellH = size.height * (PT_BOTTOM - PT_TOP) / 4
             val r = size.width / 15
             for (p in 0 until 16) {
                 val c = Offset(size.width * PT_LEFT + (p % 4 + 0.5f) * cellW, size.height * PT_TOP + (p / 4 + 0.5f) * cellH)
-                val current = p == state.pattern
-
                 val col = when {
-                    state.copyMode && (p in state.picks) -> PT_RED
-                    state.linkMode && p == state.linkOrder.lastOrNull() -> PT_BLUE
-                    !state.linkMode && !state.copyMode && state.chain.size > 1 && p in state.chain -> PT_BLUE
-                    !state.linkMode && !state.copyMode && current -> PT_GOLD
+                    state.copyMode -> if (p in state.picks || (p == state.copySource && blinkOn)) PT_RED else PT_RING
+                    linked -> when {
+                        p == order.getOrNull(active) -> if (blinkOn) PT_BLUE else PT_RING
+                        p in order -> PT_BLUE
+                        else -> PT_RING
+                    }
+                    p == state.pattern && blinkOn -> PT_GOLD
                     else -> PT_RING
                 }
                 if (layer == 1) {
                     drawCircle(col, r, c)
                     drawCircle(PT_FACE, r * 0.6f, c)
                 }
-                if (layer == 2) drawLabel("${p + 1}", c.x, c.y + r * 0.22f, r * 0.62f, INK, PaintAlign.CENTER)
-                if (layer == 1 && current && state.playing) {
-                    // the playhead orbits the current pattern
-                    val a = (state.step.coerceAtLeast(0) / 16f) * 2 * PI - PI / 2
-                    drawCircle(INK, r * 0.1f, Offset(c.x + (kotlin.math.cos(a) * r * 0.8f).toFloat(), c.y + (sin(a) * r * 0.8f).toFloat()))
+                if (layer == 2) drawLabelBox("${p + 1}", c.x, c.y + r * .26f, r * .52f, null, INK, PaintAlign.CENTER, squeeze = .76f)
+            }
+            // Follow the occurrence, not the number: 1 → 7 → 1 has two distinct stops on 1.
+            if (layer == 1 && linked) {
+                val x = size.width * .08f
+                val h = size.height
+                val lastStart = (order.size - LINK_ROWS).coerceAtLeast(0)
+                val start = if (state.playing) (active - LINK_ROWS / 2).coerceIn(0, lastStart) else lastStart
+                if (start > 0) drawLabel("+", x, h * .348f, h * .045f, PT_BLUE, PaintAlign.CENTER)
+                for (i in start until minOf(start + LINK_ROWS, order.size)) {
+                    val y = h * (.405f + (i - start) / 12f)
+                    drawLabel("${order[i] + 1}", x, y, h * .045f, PT_BLUE, PaintAlign.CENTER)
+                    if (state.playing && i == active) drawCircle(PT_BLUE, h * .012f, Offset(x + h * .061f, y - h * .016f))
                 }
             }
-            // the chain, in order, down the left side
-            if (layer == 1 && state.linkMode) {
-                state.linkOrder.forEachIndexed { i, p ->
-                    val y = size.height * (PT_TOP + 0.02f) + i * size.height * 0.08f
-                    if (y < size.height * 0.97f) drawLabel("${p + 1}", size.width * 0.08f, y, size.height * 0.045f, if (i == state.linkOrder.size - 1) PT_BLUE else MUTED, PaintAlign.CENTER)
-                }
-            }
-            // COPY: a hatched disc; LINK: a plain one; teal while active
             fun disc(label: String, row: Int, on: Boolean, hatched: Boolean) {
                 val r = size.width / 16
                 val c = Offset(size.width * .875f, size.height * PT_TOP + (row + 0.5f) * cellH)
-                if (layer == 1) {
-                    if (on) { if (hatched) hatchCircle(c, r, PT_RED) else drawCircle(PT_BLUE, r, c) }
-                    else if (hatched) hatchCircle(c, r, Color(0xFFB0AAA6))
-                    else drawCircle(PT_RING, r, c)
-                }
-                if (layer != 2) return
                 val tw = r * 1.5f
-                val th = r * 0.62f
-                drawRoundRect(PT_FACE, Offset(c.x - tw / 2, c.y - th / 2), Size(tw, th), CornerRadius(th * 0.3f))
-                drawLabel(label, c.x, c.y + th * 0.3f, th * 0.72f, INK, PaintAlign.CENTER)
+                val th = r * .74f
+                if (layer == 1) {
+                    if (hatched) hatchCircle(c, r, if (on) PT_RED else PT_RING)
+                    else drawCircle(if (on) PT_BLUE else PT_RING, r, c)
+                    // Cut through the ink before CardCanvas multiplies it onto the sheet.
+                    drawRoundRect(Color.Transparent, Offset(c.x - tw / 2, c.y - th / 2), Size(tw, th),
+                        CornerRadius(th * .2f), blendMode = BlendMode.Clear)
+                }
+                if (layer == 2) drawLabelBox(label, c.x, c.y + th * .29f, th * .58f, tw * .88f, INK, PaintAlign.CENTER)
             }
             disc("COPY", 1, state.copyMode, hatched = true)
-            disc("LINK", 2, state.linkMode || state.chain.size > 1, hatched = false)
+            disc("LINK", 2, linked, hatched = false)
         }
         for (p in 0 until 16) {
             Box(
                 Modifier
                     .offset(w * PT_LEFT + cw * (p % 4), h * PT_TOP + ch * (p / 4))
                     .size(cw, ch)
+                    .semantics {
+                        contentDescription = "Pattern ${p + 1}"
+                        onClick { state.patternDown(p); state.patternUp(p, cancelled = false); true }
+                    }
                     .pointerInput(Unit) {
                         awaitEachGesture {
                             // Taken, so a swipe that starts on a pattern pad does not turn the page.
@@ -213,8 +231,8 @@ fun PatternPage(state: AppState) {
                     }
             )
         }
-        Box(Modifier.offset(w * PT_RIGHT, h * PT_TOP + ch).size(w * (1f - PT_RIGHT), ch).clickable(interaction(), null) { state.toggleCopy() })
-        Box(Modifier.offset(w * PT_RIGHT, h * PT_TOP + ch * 2).size(w * (1f - PT_RIGHT), ch).clickable(interaction(), null) { state.toggleLink() })
+        Box(Modifier.offset(w * PT_RIGHT, h * PT_TOP + ch).size(w * (1f - PT_RIGHT), ch).semantics { contentDescription = "COPY" }.clickable(interaction(), null) { state.toggleCopy() })
+        Box(Modifier.offset(w * PT_RIGHT, h * PT_TOP + ch * 2).size(w * (1f - PT_RIGHT), ch).semantics { contentDescription = "LINK" }.clickable(interaction(), null) { state.toggleLink() })
     }
 }
 

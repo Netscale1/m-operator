@@ -92,7 +92,8 @@ class AppState(
 
     /** Pattern page modes: COPY waits for a destination, LINK collects a chain tap by tap. */
     var copyMode by mutableStateOf(false); private set
-    private var copySource = 0
+    var copySource by mutableIntStateOf(0); private set
+    var linkPosition by mutableIntStateOf(0); private set
     var linkMode by mutableStateOf(false); private set
     private val linkList = mutableListOf<Int>()
     private var linkStarted = false
@@ -100,7 +101,7 @@ class AppState(
     val linkOrder: List<Int>
         get() = when {
             !linkMode -> emptyList()
-            !playing && !copyMode && !linkStarted && linkList.size == 1 -> emptyList()
+            !playing && !linkStarted && linkList.size == 1 -> emptyList()
             else -> linkList.toList()
         }
 
@@ -147,7 +148,9 @@ class AppState(
         val s = if (engine.playing) engine.uiStep else -1
         if (s != step) step = s
         val p = engine.currentPattern
-        if (p != pattern) pattern = p
+        if (!copyMode && p != pattern) pattern = p
+        val position = if (engine.playing) engine.chainPos else 0
+        if (linkPosition != position) linkPosition = position
     }
 
     fun bump() {
@@ -651,9 +654,7 @@ class AppState(
     fun patternUp(p: Int, cancelled: Boolean) {
         if (copyMode) {
             if (cancelled) return
-
-            song.copyPattern(copySource, p)
-            if (p !in picks) picks.add(p)
+            if (p != copySource && p !in picks) picks.add(p)
             bump()
             return
         }
@@ -685,15 +686,21 @@ class AppState(
     }
 
     fun toggleCopy() {
-        copyMode = !copyMode
-        picks.clear()
-        heldPatterns.clear()
         if (copyMode) {
             playing = false
             engine.transport(false)
             updateRecording()
             activateChain(chain)
-            copySource = chain[0]
+            for (target in picks) song.copyPattern(copySource, target)
+            releasePattern()
+            pattern = engine.currentPattern
+        } else {
+            // COPY stops LINK at its first entry and leaves the arrangement intact.
+            copySource = chain.first()
+            picks.clear()
+            heldPatterns.clear()
+            copyMode = true
+            linkPosition = 0
         }
         bump()
     }
@@ -703,6 +710,7 @@ class AppState(
         heldPatterns.clear()
         if (!copyMode) picks.clear()
         if (linkMode) {
+        if (copyMode) releasePattern()
             linkList.clear()
             linkList.addAll(chain.toList())
             linkStarted = playing

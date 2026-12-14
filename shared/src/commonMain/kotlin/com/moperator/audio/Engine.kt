@@ -254,7 +254,8 @@ class Engine(private val song: Song) {
     private var step = -1
     private var samplesToNext = 0.0
     private var curStepLen = 6000.0
-    private var chainPos = 0
+    // Repeated patterns need a position independent of their pattern number.
+    @Volatile internal var chainPos = 0; private set
     private var seenChain = 0
     private var curFrame = 0L
     private val skipMask = IntArray(TRACKS)
