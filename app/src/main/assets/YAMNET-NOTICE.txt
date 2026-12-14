@@ -1,0 +1,11 @@
+YAMNet audio event classifier
+Copyright 2019 The TensorFlow Authors.
+Licensed under the Apache License, Version 2.0 (YAMNET-LICENSE.txt).
+
+Sources: https://github.com/tensorflow/models/tree/c14bf9ad91962cf189f9f58db2132c06247fcd53/research/audioset/yamnet
+Pretrained weights: https://storage.googleapis.com/audioset/yamnet.h5
+
+This distribution converts the pretrained model to a float LiteRT graph
+with a fixed 15,600-sample waveform input and its 521 AudioSet event
+scores. Pad assignment is separate application logic. Conversion and
+source checksums are in tools/sound-model/.

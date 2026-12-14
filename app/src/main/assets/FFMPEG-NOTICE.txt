@@ -1,0 +1,5 @@
+This application uses FFmpeg 8.0.3 libraries under the GNU Lesser General Public License, version 2.1 or later.
+Copyright FFmpeg developers and contributors.
+Source: https://ffmpeg.org/releases/ffmpeg-8.0.3.tar.xz
+FFmpeg is dynamically linked and unmodified. Its AAC and H.264 decoders are enabled.
+The full license is included below.

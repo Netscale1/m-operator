@@ -1,0 +1,923 @@
+package com.moperator.ui
+
+import com.moperator.gfx.Blend
+import com.moperator.gfx.Canvas
+import com.moperator.gfx.Paint
+import com.moperator.gfx.PaintAlign
+import com.moperator.gfx.PaintCap
+import com.moperator.gfx.PaintJoin
+import com.moperator.gfx.PaintStyle
+import com.moperator.gfx.Path
+import com.moperator.gfx.RectF
+import com.moperator.gfx.Typeface
+import com.moperator.gfx.Typefaces
+import com.moperator.media.Slice
+import com.moperator.media.SoundKind
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
+
+/** Flat print-style palette. */
+object Pal {
+    const val CREAM = 0xFFE9E5DC.toInt()
+    const val INK = 0xFF15151A.toInt()
+    const val MUSTARD = 0xFFC29E32.toInt()
+    const val ORANGE = 0xFFD9502A.toInt()
+    const val CRIMSON = 0xFF93203F.toInt()
+    const val NAVY = 0xFF1F255C.toInt()
+    const val TEAL = 0xFF3D7FA3.toInt()
+    const val GREEN = 0xFF17654A.toInt()
+    const val GREY = 0xFF8E9092.toInt()
+    const val BROWN = 0xFF6D5149.toInt()
+    const val HATCH = 0xFFB3BAB4.toInt()
+    val TRACK = intArrayOf(CRIMSON, ORANGE, TEAL, MUSTARD)
+}
+
+object Picto {
+    private const val DISC = 0
+    private const val TARGET = 1
+    private const val ZIGBALL = 2
+    private const val DOTS = 3
+    private const val HAMMER = 4
+    private const val NOTE = 5
+    private const val BUBBLE = 6
+    private const val STAR = 7
+    private const val BOLT = 8
+    private const val WAVE = 9
+    private const val SNOW = 10
+    private const val BARCODE = 11
+    private const val BRICKS = 12
+    private const val CONE = 13
+    private const val BELL = 14
+    private const val CLOCK = 15
+    private const val DROP = 16
+    private const val EYE = 17
+    private const val SPEAKER = 18
+    private const val KEYS = 19
+    private const val PERSON = 20
+    private const val SAW = 21
+    private const val BUTTON = 22; private const val BASSHEAD = 23; private const val HAND = 24; private const val TNT = 25
+    private const val PLUNGER = 26; private const val TRDISC = 27; private const val HORN = 28; private const val FOOTBALL = 29
+    private const val CYMBAL = 30; private const val TO220 = 31
+    private const val SCRATCH_DISC = 32; private const val MOTORBIKE = 33; private const val CHOIR = 34
+    private const val MARACA = 35; private const val TAMBOURINE = 36; private const val TRAFFIC = 37
+    private const val PNP_DISC = 38; private const val DIODE_DISC = 39; private const val TRUMPET = 40
+    private const val BLACK = 0xFF000005.toInt()
+    private const val IN_NAVY = 0xFF1A1F4D.toInt()
+
+    private val FAMILIES = arrayOf(
+        intArrayOf(BASSHEAD, ZIGBALL, DISC, TNT, TARGET),          // LOW
+        intArrayOf(HAND, HAMMER, TNT, BASSHEAD, CYMBAL),           // HIT
+        intArrayOf(CYMBAL, BUTTON, EYE, FOOTBALL, TRDISC),         // HIGH
+        intArrayOf(CONE, HORN, PLUNGER, BASSHEAD, TO220),          // TONE
+        intArrayOf(FOOTBALL, BUTTON, EYE, HAND, TRDISC),           // NOISE
+        intArrayOf(BUBBLE),                                       // VOICE: always the speech bubble
+    )
+
+    private const val NV = 0; private const val OR = 1; private const val RD = 2; private const val CR = 3
+    private const val GN = 4; private const val BL = 5; private const val LB = 6
+    private const val BR = 8; private const val DR = 10; private const val G2 = 11
+    private const val IN = 12
+    /** The pale page colour, for lines drawn through an icon. */
+    private const val PALE = 0xFFDAD4CC.toInt()
+    private val TINTS = intArrayOf(
+        0xFF1A1F4D.toInt(), 0xFFB2441B.toInt(), 0xFF8B1419.toInt(), 0xFF861C41.toInt(), 0xFF0F4E35.toInt(),
+        0xFF285373.toInt(), 0xFF427C94.toInt(), 0xFFB08900.toInt(), 0xFF584743.toInt(), 0xFF97969B.toInt(),
+        0xFF63121C.toInt(), 0xFF977D2A.toInt(), Pal.INK,
+    )
+
+    /** A fresh palette per UI session, shared by pads and sequencer steps. */
+    private val PAD_TINT = PadPalette.create()
+
+    val KEY_RINGS = arrayOf(
+        intArrayOf(0xFF1A1F4D.toInt(), 0xFFAF3F18.toInt()),
+        intArrayOf(0xFF8B1419.toInt(), 0xFF831A3F.toInt()),
+        intArrayOf(0xFF0D4A35.toInt(), 0xFF274F70.toInt()),
+        intArrayOf(0xFF6E6F75.toInt(), 0xFF969097.toInt()),
+    )
+
+    private val fill = Paint(true)
+    private val stroke = Paint(true).apply {
+        style = PaintStyle.STROKE
+        strokeCap = PaintCap.ROUND
+        strokeJoin = PaintJoin.ROUND
+    }
+    private val text = Paint(true).apply {
+        typeface = Typefaces.DEFAULT_BOLD
+        textAlign = PaintAlign.CENTER
+    }
+    private val path = Path()
+    private val rect = RectF()
+
+    /** A pad keeps its session colour when a new clip is loaded. */
+    fun padColor(track: Int, pad: Int): Int = TINTS[PAD_TINT[track.coerceIn(0, 3)][pad % 16]]
+
+    private val FX_TINT = intArrayOf(8, 0, 3, 0, 1, 4, 3, 2, 5, 2, 3, 9, 6, 0, 0, 2)
+    fun fxColor(fx: Int): Int = TINTS[FX_TINT[fx]]
+
+    fun iconFor(s: Slice, index: Int, track: Int): Int {
+        val family = FAMILIES[s.category.coerceIn(0, FAMILIES.lastIndex)]
+        val icon = when (s.resolvedSound) {
+            SoundKind.INSTRUMENT -> BASSHEAD
+            SoundKind.CLAP -> HAND
+            SoundKind.CYMBAL -> TARGET
+            SoundKind.HIHAT -> CYMBAL
+            SoundKind.KICK -> PLUNGER
+            SoundKind.SNARE -> DISC
+            SoundKind.TOM, SoundKind.PERCUSSION -> DOTS
+            SoundKind.EXPLOSION -> TNT
+            SoundKind.WHISTLE -> NOTE
+            SoundKind.HORN -> HORN
+            SoundKind.TRUMPET -> TRUMPET
+            SoundKind.SINGING -> FOOTBALL
+            SoundKind.CHOIR -> CHOIR
+            SoundKind.SPEECH -> BUBBLE
+            SoundKind.ANIMAL -> EYE
+            SoundKind.BELL -> CONE
+            SoundKind.SCRATCH -> SCRATCH_DISC
+            SoundKind.VEHICLE -> MOTORBIKE
+            SoundKind.TRAFFIC -> TRAFFIC
+            SoundKind.SHAKER -> MARACA
+            SoundKind.TAMBOURINE -> TAMBOURINE
+            SoundKind.SAW -> SAW
+            SoundKind.HAMMER -> HAMMER
+            SoundKind.PING -> TRDISC
+            SoundKind.BUZZ -> PNP_DISC
+            SoundKind.SWITCH -> DIODE_DISC
+            SoundKind.BEEP -> TO220
+            SoundKind.POP -> BUTTON
+            SoundKind.UNKNOWN -> ZIGBALL
+            null -> family[(s.seed / 977 + index).mod(family.size)]
+        }
+        val tint = if (s.resolvedSound == SoundKind.WHISTLE || s.resolvedSound == SoundKind.ANIMAL) IN
+            else PAD_TINT[track.coerceIn(0, 3)][index % 16]
+        return icon * 16 + tint
+    }
+
+    /** Draws icon [code] (from [iconFor]) inside the square at (x, y) of side [s]. */
+    fun draw(c: Canvas, code: Int, x: Float, y: Float, s: Float, alpha: Int = 255, layer: Int = 0) {
+        val id = code / 16
+        val tint = TINTS[code % 16 % TINTS.size]
+        fill.alpha = 255
+        stroke.alpha = 255
+        val cx = x + s / 2
+        val cy = y + s / 2
+        val r = s * 0.36f
+        stroke.strokeWidth = s * 0.06f
+        fun opacity(col: Int) = if (layer == 0 || layer == (if (col == BLACK) 2 else 1)) alpha else 0
+        fun f(col: Int) = fill.apply { color = col; this.alpha = opacity(col) }
+        fun st(col: Int, w: Float = s * 0.06f) = stroke.apply { color = col; strokeWidth = w; this.alpha = opacity(col) }
+        when (id) {
+            DISC -> { // a record: solid, a fine pale ring and a hole
+                c.drawCircle(X(x, s, 0.5f), Y(y, s, 0.5f), s * 0.398f, f(tint))
+                c.drawCircle(X(x, s, 0.5f), Y(y, s, 0.5f), s * 0.245f, st(PALE, s * 0.009f))
+                c.drawCircle(X(x, s, 0.5f), Y(y, s, 0.5f), s * 0.09f, f(PALE))
+            }
+            TARGET -> { // nine thin rings round a dot
+                for (i in 0 until 9) c.drawCircle(X(x, s, 0.5f), Y(y, s, 0.5f), s * (0.385f - 0.042f * i), st(tint, s * 0.027f))
+                c.drawCircle(X(x, s, 0.5f), Y(y, s, 0.5f), s * 0.035f, f(tint))
+            }
+            ZIGBALL -> { // a ball with a resistor's zigzag through it, the line carrying on to the cell's edges
+                st(IN_NAVY, s * 0.008f)
+                c.drawLine(x, Y(y, s, 0.5f), x + s, Y(y, s, 0.5f), stroke)
+                c.drawCircle(X(x, s, 0.5f), Y(y, s, 0.5f), s * 0.4f, f(tint))
+                path.reset()
+                path.moveTo(X(x, s, 0.10f), Y(y, s, 0.5f))
+                path.lineTo(X(x, s, 0.145f), Y(y, s, 0.5f))
+                var px0 = 0.18f
+                var up = true
+                while (px0 < 0.83f) {
+                    path.lineTo(X(x, s, px0), Y(y, s, if (up) 0.42f else 0.58f))
+                    px0 += 0.09f; up = !up
+                }
+                path.lineTo(X(x, s, 0.855f), Y(y, s, 0.5f))
+                path.lineTo(X(x, s, 0.90f), Y(y, s, 0.5f))
+                c.drawPath(path, st(BLACK, s * 0.02f))
+            }
+            DOTS -> for (i in 0 until 4) c.drawCircle(x + s * (0.17f + i * 0.21f), cy, s * (0.1f - i * 0.012f), f(tint))
+            HAMMER -> { // a claw hammer on its side
+                fill.color = tint; fill.alpha = opacity(tint)
+                path.reset()
+                path.moveTo(X(x, s, 0.1f), Y(y, s, 0.49f))
+                path.quadTo(X(x, s, 0.165f), Y(y, s, 0.48f), X(x, s, 0.18f), Y(y, s, 0.42f))
+                path.cubicTo(X(x, s, 0.2f), Y(y, s, 0.3f), X(x, s, 0.26f), Y(y, s, 0.17f), X(x, s, 0.42f), Y(y, s, 0.145f))
+                path.cubicTo(X(x, s, 0.5f), Y(y, s, 0.132f), X(x, s, 0.6f), Y(y, s, 0.125f), X(x, s, 0.675f), Y(y, s, 0.12f))
+                path.lineTo(X(x, s, 0.675f), Y(y, s, 0.155f))
+                path.cubicTo(X(x, s, 0.55f), Y(y, s, 0.16f), X(x, s, 0.42f), Y(y, s, 0.17f), X(x, s, 0.37f), Y(y, s, 0.24f))
+                path.cubicTo(X(x, s, 0.33f), Y(y, s, 0.31f), X(x, s, 0.35f), Y(y, s, 0.435f), X(x, s, 0.45f), Y(y, s, 0.45f))
+                path.lineTo(X(x, s, 0.9f), Y(y, s, 0.45f))
+                path.lineTo(X(x, s, 0.9f), Y(y, s, 0.64f))
+                path.lineTo(X(x, s, 0.47f), Y(y, s, 0.64f))
+                path.cubicTo(X(x, s, 0.4f), Y(y, s, 0.645f), X(x, s, 0.36f), Y(y, s, 0.69f), X(x, s, 0.36f), Y(y, s, 0.75f))
+                path.cubicTo(X(x, s, 0.36f), Y(y, s, 0.81f), X(x, s, 0.4f), Y(y, s, 0.85f), X(x, s, 0.47f), Y(y, s, 0.855f))
+                path.lineTo(X(x, s, 0.47f), Y(y, s, 0.92f))
+                path.lineTo(X(x, s, 0.1f), Y(y, s, 0.92f))
+                path.lineTo(X(x, s, 0.1f), Y(y, s, 0.855f))
+                path.cubicTo(X(x, s, 0.17f), Y(y, s, 0.85f), X(x, s, 0.21f), Y(y, s, 0.81f), X(x, s, 0.21f), Y(y, s, 0.75f))
+                path.cubicTo(X(x, s, 0.21f), Y(y, s, 0.69f), X(x, s, 0.17f), Y(y, s, 0.645f), X(x, s, 0.1f), Y(y, s, 0.64f))
+                path.close()
+                c.drawPath(path, fill)
+            }
+            NOTE -> {
+                c.drawOval(RectF(x + s * 0.24f, y + s * 0.6f, x + s * 0.5f, y + s * 0.82f), f(tint))
+                c.drawRect(x + s * 0.45f, y + s * 0.14f, x + s * 0.51f, y + s * 0.72f, f(tint))
+                path.reset()
+                path.moveTo(x + s * 0.5f, y + s * 0.14f)
+                path.quadTo(x + s * 0.58f, y + s * 0.36f, x + s * 0.76f, y + s * 0.42f)
+                path.quadTo(x + s * 0.62f, y + s * 0.3f, x + s * 0.5f, y + s * 0.3f)
+                path.close()
+                c.drawPath(path, f(tint))
+            }
+            BUBBLE -> { // a speech bubble: a plump rounded blob with a thin tail dripping from its lower left
+                fill.color = tint; fill.alpha = opacity(tint)
+                path.reset()
+                path.moveTo(X(x, s, 0.25f), Y(y, s, 0.12f))
+                path.cubicTo(X(x, s, 0.40f), Y(y, s, 0.075f), X(x, s, 0.62f), Y(y, s, 0.085f), X(x, s, 0.78f), Y(y, s, 0.14f))
+                path.cubicTo(X(x, s, 0.88f), Y(y, s, 0.19f), X(x, s, 0.915f), Y(y, s, 0.36f), X(x, s, 0.885f), Y(y, s, 0.52f))
+                path.cubicTo(X(x, s, 0.86f), Y(y, s, 0.65f), X(x, s, 0.78f), Y(y, s, 0.69f), X(x, s, 0.62f), Y(y, s, 0.70f))
+                path.lineTo(X(x, s, 0.46f), Y(y, s, 0.705f))
+                path.cubicTo(X(x, s, 0.40f), Y(y, s, 0.71f), X(x, s, 0.385f), Y(y, s, 0.735f), X(x, s, 0.378f), Y(y, s, 0.77f))
+                path.lineTo(X(x, s, 0.372f), Y(y, s, 0.92f))
+                path.lineTo(X(x, s, 0.352f), Y(y, s, 0.92f))
+                path.lineTo(X(x, s, 0.345f), Y(y, s, 0.78f))
+                path.cubicTo(X(x, s, 0.335f), Y(y, s, 0.71f), X(x, s, 0.31f), Y(y, s, 0.69f), X(x, s, 0.25f), Y(y, s, 0.66f))
+                path.cubicTo(X(x, s, 0.12f), Y(y, s, 0.60f), X(x, s, 0.09f), Y(y, s, 0.50f), X(x, s, 0.095f), Y(y, s, 0.36f))
+                path.cubicTo(X(x, s, 0.10f), Y(y, s, 0.22f), X(x, s, 0.16f), Y(y, s, 0.16f), X(x, s, 0.25f), Y(y, s, 0.12f))
+                path.close()
+                c.drawPath(path, fill)
+            }
+            STAR -> {
+                path.reset()
+                for (i in 0 until 16) {
+                    val a = i * PI / 8 - PI / 2
+                    val rr = if (i % 2 == 0) r * 1.05f else r * 0.55f
+                    val px = cx + cos(a).toFloat() * rr
+                    val py = cy + sin(a).toFloat() * rr
+                    if (i == 0) path.moveTo(px, py) else path.lineTo(px, py)
+                }
+                path.close()
+                c.drawPath(path, f(tint))
+            }
+            BOLT -> {
+                path.reset()
+                path.moveTo(x + s * 0.58f, y + s * 0.08f)
+                path.lineTo(x + s * 0.22f, y + s * 0.56f)
+                path.lineTo(x + s * 0.48f, y + s * 0.56f)
+                path.lineTo(x + s * 0.38f, y + s * 0.92f)
+                path.lineTo(x + s * 0.78f, y + s * 0.42f)
+                path.lineTo(x + s * 0.52f, y + s * 0.42f)
+                path.close()
+                c.drawPath(path, f(tint))
+            }
+            WAVE -> {
+                path.reset()
+                for (i in 0..32) {
+                    val px = x + s * 0.08f + i * s * 0.84f / 32
+                    val py = cy - sin(i / 32.0 * 2 * PI).toFloat() * s * 0.22f
+                    if (i == 0) path.moveTo(px, py) else path.lineTo(px, py)
+                }
+                c.drawPath(path, st(tint, s * 0.05f))
+            }
+            SNOW -> for (i in 0 until 3) {
+                val a = i * PI / 3
+                val dx = cos(a).toFloat() * r
+                val dy = sin(a).toFloat() * r
+                c.drawLine(cx - dx, cy - dy, cx + dx, cy + dy, st(tint, s * 0.045f))
+                for (sign in intArrayOf(-1, 1)) {
+                    val bx = cx + dx * 0.6f * sign
+                    val by = cy + dy * 0.6f * sign
+                    val pa = a + PI / 2
+                    val ex = cos(pa).toFloat() * r * 0.22f
+                    val ey = sin(pa).toFloat() * r * 0.22f
+                    c.drawLine(bx - ex, by - ey, bx + ex, by + ey, st(tint, s * 0.035f))
+                }
+            }
+            BARCODE -> {
+                // bars of mixed widths across the whole tile
+                val ws = floatArrayOf(0.03f, 0.015f, 0.05f, 0.015f, 0.02f, 0.02f, 0.035f, 0.015f, 0.02f, 0.03f, 0.05f, 0.015f, 0.02f, 0.02f, 0.03f, 0.015f, 0.04f)
+                var px = x + s * 0.12f
+                ws.forEachIndexed { i, w ->
+                    if (i % 2 == 0) c.drawRect(px, y + s * 0.12f, px + s * w, y + s * 0.88f, f(tint))
+                    px += s * w + s * 0.012f
+                }
+            }
+            BRICKS -> {
+                c.drawRect(x + s * 0.1f, y + s * 0.1f, x + s * 0.9f, y + s * 0.9f, f(tint))
+                val ln = st(Pal.CREAM, s * 0.025f)
+                for (row in 0 until 5) {
+                    val yy = y + s * (0.1f + row * 0.16f)
+                    if (row > 0) c.drawLine(x + s * 0.1f, yy, x + s * 0.9f, yy, ln)
+                    val off = if (row % 2 == 0) 0f else 0.1f
+                    var xx = x + s * (0.1f + off + 0.2f)
+                    while (xx < x + s * 0.9f) {
+                        c.drawLine(xx, yy, xx, yy + s * 0.16f, ln)
+                        xx += s * 0.2f
+                    }
+                }
+            }
+            CONE -> {
+                fill.color = tint; fill.alpha = opacity(tint)
+                path.reset()
+                path.moveTo(X(x, s, 0.345f), Y(y, s, 0.9f))
+                path.lineTo(X(x, s, 0.443f), Y(y, s, 0.155f))
+                path.arcTo(RectF(X(x, s, 0.443f), Y(y, s, 0.098f), X(x, s, 0.557f), Y(y, s, 0.212f)), 180f, 180f, false)
+                path.lineTo(X(x, s, 0.655f), Y(y, s, 0.9f))
+                path.close()
+                c.drawPath(path, fill)
+            }
+            BELL -> {
+                path.reset()
+                path.moveTo(cx - s * 0.32f, y + s * 0.74f)
+                path.quadTo(cx - s * 0.24f, y + s * 0.66f, cx - s * 0.22f, y + s * 0.4f)
+                path.quadTo(cx, y + s * 0.06f, cx + s * 0.22f, y + s * 0.4f)
+                path.quadTo(cx + s * 0.24f, y + s * 0.66f, cx + s * 0.32f, y + s * 0.74f)
+                path.close()
+                c.drawPath(path, f(tint))
+                c.drawCircle(cx, y + s * 0.82f, s * 0.07f, f(tint))
+            }
+            CLOCK -> {
+                c.drawCircle(cx, cy, r, f(tint))
+                c.drawCircle(cx, cy, r * 0.82f, f(Pal.CREAM))
+                c.drawLine(cx, cy, cx, cy - r * 0.6f, st(tint, s * 0.05f))
+                c.drawLine(cx, cy, cx + r * 0.45f, cy + r * 0.2f, st(tint, s * 0.05f))
+            }
+            DROP -> {
+                path.reset()
+                path.moveTo(cx, y + s * 0.1f)
+                path.cubicTo(cx + s * 0.1f, y + s * 0.3f, cx + s * 0.32f, y + s * 0.5f, cx + s * 0.28f, y + s * 0.66f)
+                path.cubicTo(cx + s * 0.22f, y + s * 0.92f, cx - s * 0.22f, y + s * 0.92f, cx - s * 0.28f, y + s * 0.66f)
+                path.cubicTo(cx - s * 0.32f, y + s * 0.5f, cx - s * 0.1f, y + s * 0.3f, cx, y + s * 0.1f)
+                c.drawPath(path, f(tint))
+            }
+            EYE -> { // an eye drawn in fine nested lines, with a ringed iris
+                st(tint, s * 0.012f)
+                for (i in 0 until 8) {
+                    val peak = 0.215f + i * (0.185f / 7f)
+                    val cyc = 2f * peak - 0.5f
+                    val x0 = 0.05f + i * 0.012f
+                    val x1 = 0.94f - i * 0.012f
+                    path.reset(); path.moveTo(X(x, s, x0), Y(y, s, 0.5f)); path.quadTo(X(x, s, 0.495f), Y(y, s, cyc), X(x, s, x1), Y(y, s, 0.5f))
+                    c.drawPath(path, stroke)
+                    path.reset(); path.moveTo(X(x, s, x0), Y(y, s, 0.5f)); path.quadTo(X(x, s, 0.495f), Y(y, s, 1f - cyc), X(x, s, x1), Y(y, s, 0.5f))
+                    c.drawPath(path, stroke)
+                }
+                for (i in 1..8) c.drawCircle(X(x, s, 0.5f), Y(y, s, 0.5f), s * (0.018f * i), stroke)
+            }
+            SPEAKER -> {
+                c.drawCircle(cx, cy, r, f(tint))
+                c.drawCircle(cx, cy, r * 0.72f, f(Pal.CREAM))
+                c.drawCircle(cx, cy, r * 0.3f, f(tint))
+            }
+            KEYS -> {
+                c.drawRect(x + s * 0.12f, y + s * 0.2f, x + s * 0.88f, y + s * 0.8f, f(Pal.CREAM))
+                c.drawRect(x + s * 0.12f, y + s * 0.2f, x + s * 0.88f, y + s * 0.8f, st(tint, s * 0.03f))
+                for (i in 1 until 5) c.drawLine(x + s * (0.12f + i * 0.152f), y + s * 0.2f, x + s * (0.12f + i * 0.152f), y + s * 0.8f, st(tint, s * 0.02f))
+                for (i in intArrayOf(1, 2, 4)) c.drawRect(x + s * (0.12f + i * 0.152f - 0.04f), y + s * 0.2f, x + s * (0.12f + i * 0.152f + 0.04f), y + s * 0.52f, f(tint))
+            }
+            PERSON -> {
+                c.drawCircle(cx, y + s * 0.2f, s * 0.08f, f(tint))
+                rect.set(cx - s * 0.1f, y + s * 0.31f, cx + s * 0.1f, y + s * 0.62f)
+                c.drawRoundRect(rect, s * 0.04f, s * 0.04f, f(tint))
+                c.drawRect(cx - s * 0.09f, y + s * 0.6f, cx - s * 0.015f, y + s * 0.9f, f(tint))
+                c.drawRect(cx + s * 0.015f, y + s * 0.6f, cx + s * 0.09f, y + s * 0.9f, f(tint))
+            }
+            BUTTON -> {
+                c.drawCircle(X(x, s, 0.5f), Y(y, s, 0.5f), s * 0.398f, f(tint))
+                for (hx in floatArrayOf(0.405f, 0.595f)) for (hy in floatArrayOf(0.41f, 0.59f)) c.drawCircle(X(x, s, hx), Y(y, s, hy), s * 0.036f, f(PALE))
+            }
+            BASSHEAD -> {
+                fill.color = tint; fill.alpha = opacity(tint)
+                path.reset()
+                path.moveTo(X(x, s, 0.095f), Y(y, s, 0.507f))
+                path.lineTo(X(x, s, 0.205f), Y(y, s, 0.507f))
+                path.quadTo(X(x, s, 0.25f), Y(y, s, 0.50f), X(x, s, 0.285f), Y(y, s, 0.42f))
+                path.lineTo(X(x, s, 0.305f), Y(y, s, 0.40f))
+                path.lineTo(X(x, s, 0.70f), Y(y, s, 0.468f))
+                path.quadTo(X(x, s, 0.78f), Y(y, s, 0.478f), X(x, s, 0.865f), Y(y, s, 0.50f))
+                path.quadTo(X(x, s, 0.915f), Y(y, s, 0.545f), X(x, s, 0.885f), Y(y, s, 0.60f))
+                path.quadTo(X(x, s, 0.85f), Y(y, s, 0.67f), X(x, s, 0.775f), Y(y, s, 0.665f))
+                path.quadTo(X(x, s, 0.74f), Y(y, s, 0.66f), X(x, s, 0.70f), Y(y, s, 0.64f))
+                path.lineTo(X(x, s, 0.42f), Y(y, s, 0.70f))
+                path.quadTo(X(x, s, 0.395f), Y(y, s, 0.705f), X(x, s, 0.375f), Y(y, s, 0.69f))
+                path.quadTo(X(x, s, 0.33f), Y(y, s, 0.62f), X(x, s, 0.28f), Y(y, s, 0.60f))
+                path.lineTo(X(x, s, 0.25f), Y(y, s, 0.595f))
+                path.lineTo(X(x, s, 0.095f), Y(y, s, 0.595f))
+                path.close()
+                c.drawPath(path, fill)
+                // four tuning pegs along the top edge
+                val pegs = arrayOf(floatArrayOf(0.395f, 0.285f, 0.43f, 0.09f), floatArrayOf(0.525f, 0.315f, 0.44f, 0.06f), floatArrayOf(0.685f, 0.335f, 0.47f, 0.09f), floatArrayOf(0.825f, 0.365f, 0.50f, 0.09f))
+                for (pg in pegs) {
+                    c.drawRect(X(x, s, pg[0] - 0.022f), Y(y, s, pg[1] + 0.03f), X(x, s, pg[0] + 0.022f), Y(y, s, pg[2]), fill)
+                    c.drawOval(RectF(X(x, s, pg[0] - pg[3] / 2), Y(y, s, pg[1]), X(x, s, pg[0] + pg[3] / 2), Y(y, s, pg[1] + 0.075f)), fill)
+                }
+            }
+            HAND -> {
+                fill.color = tint; fill.alpha = opacity(tint)
+                path.reset()
+                val pts = arrayOf(0.215f to 0.47f, 0.255f to 0.40f, 0.36f to 0.39f, 0.46f to 0.39f, 0.575f to 0.40f, 0.625f to 0.47f, 0.64f to 0.56f, 0.625f to 0.63f, 0.585f to 0.71f, 0.53f to 0.80f, 0.46f to 0.90f, 0.165f to 0.90f, 0.25f to 0.76f, 0.26f to 0.62f, 0.235f to 0.52f)
+                pts.forEachIndexed { i, p -> if (i == 0) path.moveTo(X(x, s, p.first), Y(y, s, p.second)) else path.lineTo(X(x, s, p.first), Y(y, s, p.second)) }
+                path.close()
+                c.drawPath(path, fill)
+                st(tint, s * 0.072f); stroke.strokeCap = PaintCap.ROUND
+                c.drawLine(X(x, s, 0.23f), Y(y, s, 0.47f), X(x, s, 0.115f), Y(y, s, 0.34f), stroke)     // little finger
+                c.drawLine(X(x, s, 0.29f), Y(y, s, 0.43f), X(x, s, 0.305f), Y(y, s, 0.17f), stroke)     // ring finger
+                stroke.strokeWidth = s * 0.078f
+                c.drawLine(X(x, s, 0.465f), Y(y, s, 0.43f), X(x, s, 0.495f), Y(y, s, 0.135f), stroke)   // middle finger
+                stroke.strokeWidth = s * 0.072f
+                c.drawLine(X(x, s, 0.585f, ), Y(y, s, 0.44f), X(x, s, 0.72f), Y(y, s, 0.26f), stroke)   // index finger
+                stroke.strokeWidth = s * 0.07f
+                c.drawLine(X(x, s, 0.60f), Y(y, s, 0.63f), X(x, s, 0.835f), Y(y, s, 0.535f), stroke)    // thumb
+            }
+            TNT -> {
+                fill.color = tint; fill.alpha = opacity(tint)
+                rect.set(X(x, s, 0.32f), Y(y, s, 0.124f), X(x, s, 0.67f), Y(y, s, 0.167f)); c.drawRoundRect(rect, s * 0.021f, s * 0.021f, fill)
+                c.drawRect(X(x, s, 0.476f), Y(y, s, 0.16f), X(x, s, 0.52f), Y(y, s, 0.375f), fill)
+                c.drawRect(X(x, s, 0.186f), Y(y, s, 0.369f), X(x, s, 0.805f), Y(y, s, 0.90f), fill)
+                text.color = BLACK; text.alpha = if (layer == 1) 0 else 255; text.textAlign = PaintAlign.CENTER
+                text.textSize = s * 0.278f; text.textScaleX = 1f
+                text.textScaleX = (s * 0.53f / text.measureText("TNT")).coerceIn(0.5f, 1.5f)
+                c.drawText("TNT", X(x, s, 0.495f), Y(y, s, 0.743f), text)
+                text.textScaleX = 1f
+            }
+            PLUNGER -> {
+                fill.color = tint; fill.alpha = opacity(tint)
+                rect.set(X(x, s, 0.405f), Y(y, s, 0.143f), X(x, s, 0.607f), Y(y, s, 0.333f)); c.drawRoundRect(rect, s * 0.028f, s * 0.028f, fill)
+                c.drawRect(X(x, s, 0.495f), Y(y, s, 0.32f), X(x, s, 0.548f), Y(y, s, 0.94f), fill)
+            }
+            TRDISC, PNP_DISC -> {
+                st(IN_NAVY, s * 0.008f)
+                c.drawLine(x, Y(y, s, 0.495f), X(x, s, 0.405f), Y(y, s, 0.495f), stroke)
+                c.drawLine(X(x, s, 0.636f), y, X(x, s, 0.636f), Y(y, s, 0.30f), stroke)
+                c.drawLine(X(x, s, 0.636f), Y(y, s, 0.69f), X(x, s, 0.636f), y + s, stroke)
+                c.drawCircle(X(x, s, 0.5f), Y(y, s, 0.5f), s * 0.395f, f(tint))
+                st(BLACK, s * 0.016f); stroke.strokeCap = PaintCap.BUTT
+                c.drawLine(X(x, s, 0.105f), Y(y, s, 0.495f), X(x, s, 0.405f), Y(y, s, 0.495f), stroke)
+                c.drawLine(X(x, s, 0.405f), Y(y, s, 0.274f), X(x, s, 0.405f), Y(y, s, 0.726f), stroke)
+                c.drawLine(X(x, s, 0.405f), Y(y, s, 0.50f), X(x, s, 0.636f), Y(y, s, 0.30f), stroke)
+                c.drawLine(X(x, s, 0.636f), Y(y, s, 0.12f), X(x, s, 0.636f), Y(y, s, 0.30f), stroke)
+                c.drawLine(X(x, s, 0.405f), Y(y, s, 0.50f), X(x, s, 0.636f), Y(y, s, 0.69f), stroke)
+                c.drawLine(X(x, s, 0.636f), Y(y, s, 0.69f), X(x, s, 0.636f), Y(y, s, 0.88f), stroke)
+                path.reset()
+                if (id == TRDISC) {
+                    path.moveTo(X(x, s, 0.636f), Y(y, s, 0.69f))
+                    path.lineTo(X(x, s, 0.585f), Y(y, s, 0.575f))
+                    path.lineTo(X(x, s, 0.525f), Y(y, s, 0.66f))
+                } else {
+                    path.moveTo(X(x, s, 0.445f), Y(y, s, 0.465f))
+                    path.lineTo(X(x, s, 0.575f), Y(y, s, 0.44f))
+                    path.lineTo(X(x, s, 0.52f), Y(y, s, 0.365f))
+                }
+                path.close()
+                c.drawPath(path, f(BLACK))
+                stroke.strokeCap = PaintCap.ROUND
+            }
+            HORN -> {
+                st(tint, s * 0.056f); stroke.strokeCap = PaintCap.BUTT
+                c.drawCircle(X(x, s, 0.43f), Y(y, s, 0.56f), s * 0.2f, stroke)
+                stroke.strokeCap = PaintCap.ROUND
+                fill.color = tint; fill.alpha = opacity(tint)
+                path.reset()
+                path.moveTo(X(x, s, 0.665f), Y(y, s, 0.22f)); path.lineTo(X(x, s, 0.915f), Y(y, s, 0.22f))
+                path.quadTo(X(x, s, 0.88f), Y(y, s, 0.30f), X(x, s, 0.84f), Y(y, s, 0.42f))
+                path.quadTo(X(x, s, 0.78f), Y(y, s, 0.57f), X(x, s, 0.66f), Y(y, s, 0.64f))
+                path.lineTo(X(x, s, 0.62f), Y(y, s, 0.58f))
+                path.quadTo(X(x, s, 0.67f), Y(y, s, 0.45f), X(x, s, 0.665f), Y(y, s, 0.22f))
+                path.close(); c.drawPath(path, fill)
+                path.reset()
+                path.moveTo(X(x, s, 0.105f), Y(y, s, 0.675f)); path.lineTo(X(x, s, 0.15f), Y(y, s, 0.655f))
+                path.lineTo(X(x, s, 0.31f), Y(y, s, 0.74f)); path.lineTo(X(x, s, 0.36f), Y(y, s, 0.79f)); path.lineTo(X(x, s, 0.25f), Y(y, s, 0.775f)); path.close()
+                c.drawPath(path, fill)
+            }
+            FOOTBALL -> {
+                fill.color = tint; fill.alpha = opacity(tint)
+                path.reset(); path.moveTo(X(x, s, 0.115f), Y(y, s, 0.5f))
+                path.quadTo(X(x, s, 0.5f), Y(y, s, 0.03f), X(x, s, 0.885f), Y(y, s, 0.5f))
+                path.quadTo(X(x, s, 0.5f), Y(y, s, 0.97f), X(x, s, 0.115f), Y(y, s, 0.5f))
+                c.drawPath(path, fill)
+                st(PALE, s * 0.012f); stroke.strokeCap = PaintCap.BUTT
+                c.drawLine(X(x, s, 0.115f), Y(y, s, 0.5f), X(x, s, 0.885f), Y(y, s, 0.5f), stroke)
+                stroke.strokeCap = PaintCap.ROUND
+            }
+            CYMBAL -> {
+                fill.color = tint; fill.alpha = opacity(tint)
+                val rr = s * 0.464f
+                val half = (kotlin.math.asin(0.393 / 0.464) * 180.0 / kotlin.math.PI).toFloat()
+                for (apex in floatArrayOf(0.143f, 0.376f)) {
+                    val ccy = Y(y, s, apex) + rr
+                    path.reset()
+                    path.arcTo(RectF(X(x, s, 0.476f) - rr, ccy - rr, X(x, s, 0.476f) + rr, ccy + rr), 270f - half, 2 * half, true)
+                    path.close()
+                    c.drawPath(path, fill)
+                }
+            }
+            TO220 -> {
+                fill.color = tint; fill.alpha = opacity(tint)
+                c.drawRect(X(x, s, 0.365f), Y(y, s, 0.08f), X(x, s, 0.635f), Y(y, s, 0.545f), fill)
+                c.drawCircle(X(x, s, 0.5f), Y(y, s, 0.175f), s * 0.042f, f(PALE))
+                c.drawRect(X(x, s, 0.365f), Y(y, s, 0.32f), X(x, s, 0.635f), Y(y, s, 0.33f), f(PALE))
+                f(tint)
+                for (i in 0 until 3) {
+                    val lx = X(x, s, 0.41f + i * 0.09f)
+                    c.drawRect(lx - s * 0.022f, Y(y, s, 0.54f), lx + s * 0.022f, Y(y, s, 0.62f), fill)
+                    c.drawRect(lx - s * 0.011f, Y(y, s, 0.6f), lx + s * 0.011f, Y(y, s, 0.9f), fill)
+                }
+            }
+            SCRATCH_DISC -> {
+                draw(c, DISC * 16 + code % 16, x, y, s, alpha, layer)
+                path.reset()
+                path.moveTo(x + s * .14f, y + s * .9f)
+                path.lineTo(x + s * .37f, y + s * .59f)
+                path.lineTo(x + s * .47f, y + s * .7f)
+                path.lineTo(x + s * .32f, y + s * .94f)
+                path.close()
+                c.drawPath(path, f(PALE))
+                for (i in 0..2) c.drawLine(x + s * (.27f + i * .055f), y + s * .74f,
+                    x + s * (.40f + i * .055f), y + s * .59f, st(PALE, s * .045f))
+            }
+            MOTORBIKE -> {
+                val checkpoint = if (layer == 2) c.saveLayer(x, y, x + s, y + s, null) else -1
+                for (wx in floatArrayOf(.23f, .77f)) {
+                    c.drawCircle(x + s * wx, y + s * .71f, s * .15f, st(BLACK, s * .05f))
+                    c.drawCircle(x + s * wx, y + s * .71f, s * .04f, f(PALE))
+                }
+                path.reset()
+                path.moveTo(x + s * .23f, y + s * .71f)
+                path.lineTo(x + s * .44f, y + s * .48f)
+                path.lineTo(x + s * .57f, y + s * .71f)
+                path.close()
+                c.drawPath(path, st(BLACK, s * .035f))
+                c.drawLine(x + s * .57f, y + s * .71f, x + s * .69f, y + s * .39f, stroke)
+                c.drawLine(x + s * .65f, y + s * .29f, x + s * .77f, y + s * .71f, stroke)
+                c.drawLine(x + s * .58f, y + s * .27f, x + s * .66f, y + s * .29f, stroke)
+                c.drawOval(RectF(x + s * .35f, y + s * .38f, x + s * .65f, y + s * .56f),
+                    if (layer == 2) Paint(true).apply { blend = Blend.DST_OUT } else f(tint))
+                c.drawRoundRect(RectF(x + s * .13f, y + s * .38f, x + s * .41f, y + s * .46f), s * .025f, s * .025f, f(BLACK))
+                c.drawLine(x + s * .38f, y + s * .77f, x + s * .62f, y + s * .77f, st(BLACK, s * .035f))
+                if (checkpoint >= 0) c.restoreToCount(checkpoint)
+            }
+            CHOIR -> for (i in 0..2) draw(c, PERSON * 16 + code % 16,
+                x + s * (-.24f + i * .25f), y + s * .05f, s * .9f, alpha, layer)
+            MARACA -> {
+                c.drawOval(RectF(x + s * .34f, y + s * .1f, x + s * .66f, y + s * .56f), f(tint))
+                c.drawRoundRect(RectF(x + s * .445f, y + s * .46f, x + s * .555f, y + s * .9f), s * .05f, s * .05f, fill)
+            }
+            TAMBOURINE -> {
+                c.drawOval(RectF(x + s * .21f, y + s * .13f, x + s * .8f, y + s * .87f), st(tint, s * .075f))
+                for (i in 0..5) {
+                    val angle = i * PI / 3
+                    val xx = cx + cos(angle).toFloat() * s * .28f
+                    val yy = cy + sin(angle).toFloat() * s * .34f
+                    c.drawOval(RectF(xx - s * .07f, yy - s * .04f, xx + s * .07f, yy + s * .04f), f(PALE))
+                    c.drawLine(xx - s * .05f, yy, xx + s * .05f, yy, st(BLACK, s * .012f))
+                }
+            }
+            TRAFFIC -> {
+                c.drawRect(x + s * .34f, y + s * .1f, x + s * .66f, y + s * .76f, f(tint))
+                c.drawRect(x + s * .47f, y + s * .76f, x + s * .53f, y + s * .94f, fill)
+                for (i in 0..2) c.drawCircle(cx, y + s * (.22f + .21f * i), s * .08f, st(BLACK, s * .02f))
+            }
+            DIODE_DISC -> {
+                c.drawLine(x, cy, x + s, cy, st(IN_NAVY, s * .008f))
+                c.drawCircle(cx, cy, s * .395f, f(tint))
+                c.drawLine(x + s * .1f, cy, x + s * .9f, cy, st(BLACK, s * .016f))
+                path.reset(); path.moveTo(x + s * .41f, y + s * .37f)
+                path.lineTo(x + s * .41f, y + s * .63f); path.lineTo(x + s * .62f, cy); path.close()
+                c.drawPath(path, f(BLACK))
+                c.drawLine(x + s * .64f, y + s * .37f, x + s * .64f, y + s * .63f, stroke)
+            }
+            TRUMPET -> {
+                c.drawLine(x + s * .12f, y + s * .44f, x + s * .7f, y + s * .44f, st(tint, s * .07f))
+                c.drawLine(x + s * .12f, y + s * .38f, x + s * .12f, y + s * .51f, stroke)
+                c.drawRoundRect(RectF(x + s * .3f, y + s * .44f, x + s * .57f, y + s * .71f), s * .1f, s * .1f, stroke)
+                for (i in 0..2) c.drawLine(x + s * (.34f + i * .085f), y + s * .28f,
+                    x + s * (.34f + i * .085f), y + s * .52f, st(tint, s * .035f))
+                path.reset(); path.moveTo(x + s * .62f, y + s * .4f)
+                path.quadTo(x + s * .8f, y + s * .36f, x + s * .86f, y + s * .19f)
+                path.lineTo(x + s * .86f, y + s * .68f)
+                path.quadTo(x + s * .8f, y + s * .51f, x + s * .62f, y + s * .48f)
+                path.close(); c.drawPath(path, f(tint))
+            }
+            SAW -> {
+                c.drawRoundRect(RectF(x + s * .46f, y + s * .09f, x + s * .56f, y + s * .35f), s * .04f, s * .04f, f(tint))
+                path.reset(); path.moveTo(x + s * .46f, y + s * .32f)
+                path.lineTo(x + s * .59f, y + s * .9f); path.lineTo(x + s * .47f, y + s * .94f)
+                for (i in 9 downTo 0) path.lineTo(x + s * (if (i % 2 == 0) .46f else .40f), y + s * (.34f + .055f * i))
+                path.close(); c.drawPath(path, f(BLACK))
+            }
+        }
+    }
+
+    /** Pictograms for the 16 punch-in effects (order as in [com.moperator.audio.Fx]). */
+    private fun X(x: Float, s: Float, f: Float) = x + s * f
+    private fun Y(y: Float, s: Float, f: Float) = y + s * f
+
+    fun drawFx(c: Canvas, fx: Int, x: Float, y: Float, s: Float) {
+        val cx = x + s / 2
+        val cy = y + s / 2
+        val r = s * 0.34f
+        fill.alpha = 255
+        stroke.alpha = 255
+        when (fx) {
+            // 0..7 are drawn in the cell's own coordinates: X(f), Y(f) are fractions of the cell
+            0 -> { // tape stop: a raised hand, four slim fingers apart, thumb out to the right
+                fill.color = TINTS[BR]
+                val fingers = arrayOf(floatArrayOf(0.285f, 0.32f), floatArrayOf(0.375f, 0.165f), floatArrayOf(0.465f, 0.1f), floatArrayOf(0.56f, 0.16f))
+                for (f in fingers) {
+                    rect.set(X(x, s, f[0]), Y(y, s, f[1]), X(x, s, f[0] + 0.062f), Y(y, s, 0.62f))
+                    c.drawRoundRect(rect, s * 0.031f, s * 0.031f, fill)
+                }
+                path.reset()
+                path.moveTo(X(x, s, 0.285f), Y(y, s, 0.5f))
+                path.lineTo(X(x, s, 0.622f), Y(y, s, 0.5f))
+                path.lineTo(X(x, s, 0.64f), Y(y, s, 0.63f))
+                path.lineTo(X(x, s, 0.77f), Y(y, s, 0.51f))
+                path.cubicTo(X(x, s, 0.82f), Y(y, s, 0.47f), X(x, s, 0.88f), Y(y, s, 0.52f), X(x, s, 0.84f), Y(y, s, 0.57f))
+                path.lineTo(X(x, s, 0.68f), Y(y, s, 0.76f))
+                path.cubicTo(X(x, s, 0.64f), Y(y, s, 0.8f), X(x, s, 0.6f), Y(y, s, 0.81f), X(x, s, 0.57f), Y(y, s, 0.81f))
+                path.lineTo(X(x, s, 0.52f), Y(y, s, 0.9f))
+                path.lineTo(X(x, s, 0.265f), Y(y, s, 0.9f))
+                path.lineTo(X(x, s, 0.32f), Y(y, s, 0.76f))
+                path.cubicTo(X(x, s, 0.29f), Y(y, s, 0.72f), X(x, s, 0.285f), Y(y, s, 0.68f), X(x, s, 0.285f), Y(y, s, 0.62f))
+                path.close()
+                c.drawPath(path, fill)
+            }
+            1 -> { // reverse: a road with two lanes curving in from above and below to an arrow tip
+                fill.color = Pal.INK
+                c.drawRect(X(x, s, 0.1f), Y(y, s, 0.445f), X(x, s, 0.9f), Y(y, s, 0.525f), fill)
+                for (sg in intArrayOf(-1, 1)) {
+                    fun py(f: Float) = Y(y, s, 0.485f + sg * (0.485f - f))
+                    // the lane: between an outer and an inner edge that both run into the road
+                    path.reset()
+                    path.moveTo(X(x, s, 0.525f), py(0.1f))
+                    path.cubicTo(X(x, s, 0.52f), py(0.3f), X(x, s, 0.37f), py(0.44f), X(x, s, 0.1f), py(0.445f))
+                    path.lineTo(X(x, s, 0.38f), py(0.445f))
+                    path.cubicTo(X(x, s, 0.56f), py(0.4f), X(x, s, 0.665f), py(0.28f), X(x, s, 0.665f), py(0.1f))
+                    path.close()
+                    c.drawPath(path, fill)
+                    // the thin pale line between the two lanes
+                    stroke.color = PALE
+                    stroke.strokeWidth = s * 0.016f
+                    stroke.strokeCap = PaintCap.BUTT
+                    path.reset()
+                    path.moveTo(X(x, s, 0.612f), py(0.1f))
+                    path.cubicTo(X(x, s, 0.607f), py(0.29f), X(x, s, 0.5f), py(0.395f), X(x, s, 0.33f), py(0.432f))
+                    c.drawPath(path, stroke)
+                    stroke.strokeCap = PaintCap.ROUND
+                }
+            }
+            2 -> { // half speed: a speed-limit sign, square-cut 50
+                stroke.color = TINTS[GN]
+                stroke.strokeWidth = s * 0.09f
+                c.drawCircle(X(x, s, 0.5f), Y(y, s, 0.5f), s * 0.365f, stroke)
+                stroke.color = Pal.INK
+                stroke.strokeWidth = s * 0.048f
+                stroke.strokeCap = PaintCap.SQUARE
+                stroke.strokeJoin = PaintJoin.MITER
+                path.reset() // 5
+                path.moveTo(X(x, s, 0.46f), Y(y, s, 0.385f))
+                path.lineTo(X(x, s, 0.3f), Y(y, s, 0.385f))
+                path.lineTo(X(x, s, 0.3f), Y(y, s, 0.495f))
+                path.lineTo(X(x, s, 0.43f), Y(y, s, 0.495f))
+                path.cubicTo(X(x, s, 0.47f), Y(y, s, 0.495f), X(x, s, 0.47f), Y(y, s, 0.495f), X(x, s, 0.47f), Y(y, s, 0.54f))
+                path.lineTo(X(x, s, 0.47f), Y(y, s, 0.585f))
+                path.cubicTo(X(x, s, 0.47f), Y(y, s, 0.625f), X(x, s, 0.47f), Y(y, s, 0.625f), X(x, s, 0.43f), Y(y, s, 0.625f))
+                path.lineTo(X(x, s, 0.3f), Y(y, s, 0.625f))
+                c.drawPath(path, stroke)
+                stroke.strokeCap = PaintCap.ROUND
+                rect.set(X(x, s, 0.53f), Y(y, s, 0.385f), X(x, s, 0.7f), Y(y, s, 0.625f)) // 0
+                c.drawRoundRect(rect, s * 0.06f, s * 0.06f, stroke)
+                stroke.strokeJoin = PaintJoin.ROUND
+            }
+            3 -> { // repeat: a thin open ring ending at the bottom in a solid wedge pointing left
+                stroke.color = Pal.INK
+                stroke.strokeWidth = s * 0.04f
+                stroke.strokeCap = PaintCap.BUTT
+                rect.set(X(x, s, 0.11f), Y(y, s, 0.1f), X(x, s, 0.9f), Y(y, s, 0.885f))
+                c.drawArc(rect, 182f, 268f, false, stroke)
+                stroke.strokeCap = PaintCap.ROUND
+                fill.color = Pal.INK
+                path.reset()
+                path.moveTo(X(x, s, 0.165f), Y(y, s, 0.87f))
+                path.lineTo(X(x, s, 0.485f), Y(y, s, 0.65f))
+                path.quadTo(X(x, s, 0.505f), Y(y, s, 0.64f), X(x, s, 0.508f), Y(y, s, 0.665f))
+                path.lineTo(X(x, s, 0.52f), Y(y, s, 0.885f))
+                path.lineTo(X(x, s, 0.18f), Y(y, s, 0.885f))
+                path.quadTo(X(x, s, 0.155f), Y(y, s, 0.885f), X(x, s, 0.165f), Y(y, s, 0.87f))
+                path.close()
+                c.drawPath(path, fill)
+            }
+            4 -> { // low-pass: flat, a rounded shoulder, a steep fall and a thin tail
+                fill.color = TINTS[BL]
+                path.reset()
+                path.moveTo(X(x, s, 0.1f), Y(y, s, 0.9f))
+                path.lineTo(X(x, s, 0.1f), Y(y, s, 0.1f))
+                path.lineTo(X(x, s, 0.37f), Y(y, s, 0.1f))
+                path.cubicTo(X(x, s, 0.47f), Y(y, s, 0.1f), X(x, s, 0.51f), Y(y, s, 0.17f), X(x, s, 0.545f), Y(y, s, 0.28f))
+                path.lineTo(X(x, s, 0.67f), Y(y, s, 0.65f))
+                path.cubicTo(X(x, s, 0.72f), Y(y, s, 0.8f), X(x, s, 0.77f), Y(y, s, 0.86f), X(x, s, 0.86f), Y(y, s, 0.86f))
+                path.lineTo(X(x, s, 0.9f), Y(y, s, 0.86f))
+                path.lineTo(X(x, s, 0.9f), Y(y, s, 0.9f))
+                path.close()
+                c.drawPath(path, fill)
+            }
+            5 -> { // envelope: water, its surface a row of scallops with sharp crests (runs off the cell)
+                fill.color = TINTS[DR]
+                path.reset()
+                path.moveTo(x, Y(y, s, 1f))
+                path.lineTo(x, Y(y, s, 0.5f))
+                path.quadTo(X(x, s, 0.05f), Y(y, s, 0.5f), X(x, s, 0.075f), Y(y, s, 0.44f))
+                var c0 = 0.075f
+                while (c0 < 0.9f) {
+                    val c1 = c0 + 0.1875f
+                    path.cubicTo(X(x, s, c0 + 0.02f), Y(y, s, 0.5f), X(x, s, c1 - 0.02f), Y(y, s, 0.5f), X(x, s, c1), Y(y, s, 0.44f))
+                    c0 = c1
+                }
+                path.lineTo(X(x, s, 1f), Y(y, s, 1f))
+                path.close()
+                c.drawPath(path, fill)
+            }
+            6 -> { // high-pass: a thin tail, a steep rise and a short flat top on the right
+                fill.color = TINTS[GN]
+                path.reset()
+                path.moveTo(X(x, s, 0.1f), Y(y, s, 0.9f))
+                path.lineTo(X(x, s, 0.1f), Y(y, s, 0.86f))
+                path.lineTo(X(x, s, 0.35f), Y(y, s, 0.86f))
+                path.cubicTo(X(x, s, 0.52f), Y(y, s, 0.86f), X(x, s, 0.6f), Y(y, s, 0.78f), X(x, s, 0.66f), Y(y, s, 0.6f))
+                path.lineTo(X(x, s, 0.75f), Y(y, s, 0.22f))
+                path.cubicTo(X(x, s, 0.78f), Y(y, s, 0.13f), X(x, s, 0.81f), Y(y, s, 0.1f), X(x, s, 0.86f), Y(y, s, 0.1f))
+                path.lineTo(X(x, s, 0.9f), Y(y, s, 0.1f))
+                path.lineTo(X(x, s, 0.9f), Y(y, s, 0.9f))
+                path.close()
+                c.drawPath(path, fill)
+            }
+            7 -> { // chop: a wall of small bricks with thin pale joints (runs off the cell)
+                fill.color = TINTS[LB]
+                c.drawRect(x, y, x + s, y + s, fill)
+                stroke.color = PALE
+                stroke.strokeWidth = s * 0.012f
+                stroke.strokeCap = PaintCap.BUTT
+                val rowH = 0.091f
+                var row = 0
+                var top = -0.056f
+                while (top < 1f) {
+                    if (top > 0f) c.drawLine(x, Y(y, s, top), x + s, Y(y, s, top), stroke)
+                    var jx = if (row % 2 == 0) 0.11f else 0.225f
+                    while (jx < 1f) {
+                        c.drawLine(X(x, s, jx), Y(y, s, maxOf(0f, top)), X(x, s, jx), Y(y, s, minOf(1f, top + rowH)), stroke)
+                        jx += 0.23f
+                    }
+                    top += rowH
+                    row++
+                }
+                stroke.strokeCap = PaintCap.ROUND
+            }
+            8 -> { // analog lo-fi: a red reel, a pale band and a black cog with square notches
+                val ox = X(x, s, 0.5f); val oy = Y(y, s, 0.5f)
+                fill.color = TINTS[RD]
+                c.drawCircle(ox, oy, s * 0.4f, fill)
+                fill.color = PALE
+                c.drawCircle(ox, oy, s * 0.31f, fill)
+                fill.color = Pal.INK
+                c.drawCircle(ox, oy, s * 0.255f, fill)
+                fill.color = PALE
+                c.save()
+                for (i in 0 until 8) {
+                    c.rotate(45f, ox, oy)
+                    rect.set(ox - s * 0.045f, oy - s * 0.27f, ox + s * 0.045f, oy - s * 0.185f)
+                    c.drawRect(rect, fill)
+                }
+                c.restore()
+            }
+            9 -> { // digital lo-fi: a transistor, tab with a hole, body, three thin legs
+                fill.color = TINTS[LB]
+                rect.set(X(x, s, 0.365f), Y(y, s, 0.08f), X(x, s, 0.635f), Y(y, s, 0.545f))
+                c.drawRect(rect, fill)
+                fill.color = PALE
+                c.drawCircle(X(x, s, 0.5f), Y(y, s, 0.175f), s * 0.042f, fill)
+                c.drawRect(X(x, s, 0.365f), Y(y, s, 0.32f), X(x, s, 0.635f), Y(y, s, 0.33f), fill)
+                fill.color = TINTS[LB]
+                for (i in 0 until 3) {
+                    val lx = X(x, s, 0.41f + i * 0.09f)
+                    c.drawRect(lx - s * 0.022f, Y(y, s, 0.54f), lx + s * 0.022f, Y(y, s, 0.62f), fill)
+                    c.drawRect(lx - s * 0.011f, Y(y, s, 0.6f), lx + s * 0.011f, Y(y, s, 0.9f), fill)
+                }
+            }
+            10 -> { // spectral gate: a barcode right across the cell
+                fill.color = TINTS[GN]
+                val bars = floatArrayOf(0.012f, 0.01f, 0.025f, 0.012f, 0.008f, 0.015f, 0.03f, 0.01f, 0.012f, 0.02f, 0.008f, 0.012f, 0.028f, 0.01f, 0.015f, 0.012f, 0.008f, 0.024f, 0.012f, 0.01f, 0.03f, 0.012f, 0.015f, 0.008f, 0.02f, 0.012f, 0.01f, 0.026f)
+                val gaps = floatArrayOf(0.022f, 0.015f, 0.02f, 0.028f, 0.014f, 0.02f, 0.016f, 0.025f, 0.018f)
+                var bx = 0.1f
+                var i = 0
+                while (bx < 0.9f) {
+                    val w = bars[i % bars.size] * 1.4f
+                    c.drawRect(X(x, s, bx), Y(y, s, 0.05f), X(x, s, minOf(0.9f, bx + w)), Y(y, s, 0.95f), fill)
+                    bx += w + gaps[i % gaps.size] * 1.1f
+                    i++
+                }
+            }
+            11 -> { // tonal: a seven-pointed star
+                fill.color = TINTS[G2]
+                path.reset()
+                for (i in 0 until 14) {
+                    val a = i * PI / 7 - PI / 2
+                    val rr = s * if (i % 2 == 0) 0.4f else 0.2f
+                    val px = X(x, s, 0.5f) + cos(a).toFloat() * rr
+                    val py = Y(y, s, 0.5f) + sin(a).toFloat() * rr
+                    if (i == 0) path.moveTo(px, py) else path.lineTo(px, py)
+                }
+                path.close()
+                c.drawPath(path, fill)
+            }
+            12 -> { // delay: a clock face, twelve marks, hands at eleven and six
+                val ox = X(x, s, 0.5f); val oy = Y(y, s, 0.5f); val rr = s * 0.4f
+                fill.color = TINTS[CR]
+                c.drawCircle(ox, oy, rr, fill)
+                stroke.color = PALE
+                stroke.strokeCap = PaintCap.BUTT
+                stroke.strokeWidth = s * 0.018f
+                for (i in 0 until 12) {
+                    val t = i * PI / 6
+                    val ca = cos(t).toFloat(); val sa = sin(t).toFloat()
+                    c.drawLine(ox + ca * rr * 0.76f, oy + sa * rr * 0.76f, ox + ca * rr * 0.93f, oy + sa * rr * 0.93f, stroke)
+                }
+                stroke.strokeCap = PaintCap.ROUND
+                stroke.strokeWidth = s * 0.03f
+                val ha = -2.2
+                c.drawLine(ox, oy, ox + cos(ha).toFloat() * rr * 0.62f, oy + sin(ha).toFloat() * rr * 0.62f, stroke)
+                c.drawLine(ox, oy, ox, oy + rr * 0.72f, stroke)
+            }
+            13 -> { // spectral delay: a claw hammer on its side: handle to the right, a waisted neck
+                // with a flat foot below and a long thin claw curling over the top
+                fill.color = TINTS[NV]
+                path.reset()
+                path.moveTo(X(x, s, 0.1f), Y(y, s, 0.49f))
+                path.quadTo(X(x, s, 0.165f), Y(y, s, 0.48f), X(x, s, 0.18f), Y(y, s, 0.42f))
+                path.cubicTo(X(x, s, 0.2f), Y(y, s, 0.3f), X(x, s, 0.26f), Y(y, s, 0.17f), X(x, s, 0.42f), Y(y, s, 0.145f))
+                path.cubicTo(X(x, s, 0.5f), Y(y, s, 0.132f), X(x, s, 0.6f), Y(y, s, 0.125f), X(x, s, 0.675f), Y(y, s, 0.12f))
+                path.lineTo(X(x, s, 0.675f), Y(y, s, 0.155f))
+                path.cubicTo(X(x, s, 0.55f), Y(y, s, 0.16f), X(x, s, 0.42f), Y(y, s, 0.17f), X(x, s, 0.37f), Y(y, s, 0.24f))
+                path.cubicTo(X(x, s, 0.33f), Y(y, s, 0.31f), X(x, s, 0.35f), Y(y, s, 0.435f), X(x, s, 0.45f), Y(y, s, 0.45f))
+                path.lineTo(X(x, s, 0.9f), Y(y, s, 0.45f))
+                path.lineTo(X(x, s, 0.9f), Y(y, s, 0.64f))
+                path.lineTo(X(x, s, 0.47f), Y(y, s, 0.64f))
+                path.cubicTo(X(x, s, 0.4f), Y(y, s, 0.645f), X(x, s, 0.36f), Y(y, s, 0.69f), X(x, s, 0.36f), Y(y, s, 0.75f))
+                path.cubicTo(X(x, s, 0.36f), Y(y, s, 0.81f), X(x, s, 0.4f), Y(y, s, 0.85f), X(x, s, 0.47f), Y(y, s, 0.855f))
+                path.lineTo(X(x, s, 0.47f), Y(y, s, 0.92f))
+                path.lineTo(X(x, s, 0.1f), Y(y, s, 0.92f))
+                path.lineTo(X(x, s, 0.1f), Y(y, s, 0.855f))
+                path.cubicTo(X(x, s, 0.17f), Y(y, s, 0.85f), X(x, s, 0.21f), Y(y, s, 0.81f), X(x, s, 0.21f), Y(y, s, 0.75f))
+                path.cubicTo(X(x, s, 0.21f), Y(y, s, 0.69f), X(x, s, 0.17f), Y(y, s, 0.645f), X(x, s, 0.1f), Y(y, s, 0.64f))
+                path.close()
+                c.drawPath(path, fill)
+            }
+            14 -> { // freeze: a snowflake, three pairs of branches on each arm, a hollow hexagon heart
+                val ox = X(x, s, 0.5f); val oy = Y(y, s, 0.5f); val rr = s * 0.4f
+                stroke.color = Pal.INK
+                stroke.strokeCap = PaintCap.BUTT
+                for (i in 0 until 6) {
+                    val t = i * PI / 3
+                    val ca = cos(t).toFloat(); val sa = sin(t).toFloat()
+                    stroke.strokeWidth = s * 0.05f
+                    c.drawLine(ox + ca * rr * 0.27f, oy + sa * rr * 0.27f, ox + ca * rr, oy + sa * rr, stroke)
+                    stroke.strokeWidth = s * 0.032f
+                    for ((d, len) in arrayOf(0.45f to 0.34f, 0.64f to 0.28f, 0.83f to 0.2f)) {
+                        val bx = ox + ca * rr * d; val by = oy + sa * rr * d
+                        for (sg in intArrayOf(-1, 1)) {
+                            val b = t + sg * PI / 4
+                            c.drawLine(bx, by, bx + cos(b).toFloat() * rr * len, by + sin(b).toFloat() * rr * len, stroke)
+                        }
+                    }
+                }
+                stroke.strokeCap = PaintCap.ROUND
+                fun hex(rad: Float) {
+                    path.reset()
+                    for (i in 0 until 6) {
+                        val t = i * PI / 3 + PI / 6
+                        val px = ox + cos(t).toFloat() * rad; val py = oy + sin(t).toFloat() * rad
+                        if (i == 0) path.moveTo(px, py) else path.lineTo(px, py)
+                    }
+                    path.close()
+                }
+                fill.color = Pal.INK
+                hex(rr * 0.3f); c.drawPath(path, fill)
+                fill.color = PALE
+                hex(rr * 0.17f); c.drawPath(path, fill)
+                fill.color = Pal.INK
+                hex(rr * 0.08f); c.drawPath(path, fill)
+            }
+            else -> { // phaser: one period of a sine, from the middle on the left, rising
+                stroke.color = TINTS[LB]
+                stroke.strokeWidth = s * 0.035f
+                stroke.strokeCap = PaintCap.BUTT
+                path.reset()
+                for (i in 0..64) {
+                    val f = 0.05f + 0.92f * i / 64f
+                    val py = Y(y, s, 0.5f - 0.29f * sin(2 * PI * (f - 0.05f)).toFloat())
+                    if (i == 0) path.moveTo(X(x, s, f), py) else path.lineTo(X(x, s, f), py)
+                }
+                c.drawPath(path, stroke)
+                stroke.strokeCap = PaintCap.ROUND
+            }
+        }
+    }
+}

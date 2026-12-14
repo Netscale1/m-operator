@@ -1,0 +1,108 @@
+package com.moperator
+
+import android.media.AudioAttributes
+import android.media.AudioFocusRequest
+import android.media.AudioManager
+import android.os.Bundle
+import android.view.WindowManager
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.core.content.edit
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import androidx.lifecycle.lifecycleScope
+import com.moperator.audio.Engine
+import com.moperator.audio.Song
+import com.moperator.media.ClipStore
+import com.moperator.media.ProjectStore
+import com.moperator.ui.AppState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+
+class MainActivity : ComponentActivity() {
+    private companion object {
+        // Accessed only from the main thread. A recreated Activity can have a new process.
+        var firstLaunch = true
+    }
+
+    private val song = Song()
+    private lateinit var engine: Engine
+    private lateinit var state: AppState
+    private val audioManager by lazy { getSystemService(AudioManager::class.java) }
+    private val audioFocus by lazy {
+        AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+            .setAudioAttributes(AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_MEDIA)
+                .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
+            .setOnAudioFocusChangeListener { if (it < 0) state.transport(false) }
+            .build()
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        com.moperator.platform.Assets.manager = assets
+        com.moperator.export.Gallery.context = applicationContext
+        com.moperator.ui.loadCanvasFont()
+        enableEdgeToEdge()
+
+        WindowCompat.getInsetsController(window, window.decorView).apply {
+            hide(WindowInsetsCompat.Type.systemBars())
+            systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        }
+        val store = ClipStore(File(filesDir, "clips"))
+        engine = Engine(song)
+        state = AppState(engine, song, store, ProjectStore(File(filesDir, "projects")), lifecycleScope, com.moperator.platform.Prefs(applicationContext))
+        volumeControlStream = AudioManager.STREAM_MUSIC
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+
+        state.boot(startOnFirstPattern = firstLaunch || savedInstanceState?.getBoolean("suspendedLink") == true)
+
+        setContent {
+            // Keep the current screen and transport unchanged on system Back.
+            BackHandler {}
+            com.moperator.ui.App(state)
+        }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        engine.start()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        if (state.ready && state.busy != "LOADING") {
+            outState.putBoolean("suspendedLink", state.canRestoreSequence && state.linkMode)
+        }
+    }
+
+    override fun onPause() {
+        super.onPause()
+        if (state.ready) {
+            firstLaunch = false
+            state.saveProject()
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        audioManager.requestAudioFocus(audioFocus)
+    }
+
+    override fun onStop() {
+        super.onStop()
+        state.releaseTouches()
+        state.transport(false)
+        engine.stop()
+    }
+
+    override fun onDestroy() {
+        audioManager.abandonAudioFocusRequest(audioFocus)
+        super.onDestroy()
+    }
+}

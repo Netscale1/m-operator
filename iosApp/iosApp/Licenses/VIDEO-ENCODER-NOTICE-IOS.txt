@@ -1,0 +1,17 @@
+The software video exporter uses FFmpeg and x264, licensed under the GNU General
+Public License version 2 or later (VIDEO-ENCODER-LICENSE.txt).
+
+FFmpeg: Copyright the FFmpeg developers, https://ffmpeg.org/
+Source: https://github.com/FFmpeg/FFmpeg/tree/448a9aaa78119e0ac059ed08fa17613df63c780b
+x264: Copyright the x264 developers, https://www.videolan.org/developers/x264.html
+Source: https://code.videolan.org/videolan/x264/-/tree/cde9a93
+
+The unmodified upstream sources are the same as in the Android app. They are statically
+linked into the app as one symbol-isolated object that only encodes app-generated video
+and audio; it contains no media decoders, demuxers or network protocols. The separate
+AAC and H.264 importer uses the FFmpeg version described in FFMPEG-NOTICE-IOS.txt.
+
+Because x264 is linked statically, the app as a whole is distributed under the GNU
+General Public License version 2 or later. Exact source archives, SHA-256 checksums,
+build options and the C bridge are provided in tools/video-encoder/build_ios.py and
+tools/video-encoder/ios/mo_export.c in this app's source, which is available on request.

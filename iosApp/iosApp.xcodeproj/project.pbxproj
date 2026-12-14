@@ -1,0 +1,331 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+/* Begin PBXBuildFile section */
+		3EB565EB665AAA82867702EB /* iOSApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 23FB0C8DAFD6C301574FFC8A /* iOSApp.swift */; };
+		9461DCDDDD6C6E3296E5F356 /* sound-events.tflite in Resources */ = {isa = PBXBuildFile; fileRef = 97BFF822C334B088654F0483 /* sound-events.tflite */; };
+		1DDDF609E0D548AA8779AB2E /* sound-events-labels.txt in Resources */ = {isa = PBXBuildFile; fileRef = 03D48B9BDC08AC4F19D83483 /* sound-events-labels.txt */; };
+		C79484EA7AE4F4CA0C142459 /* FFMPEG-LICENSE.txt in Resources */ = {isa = PBXBuildFile; fileRef = 2854524AB276436BAA257BC5 /* FFMPEG-LICENSE.txt */; };
+		63C24823D7D287FC76EFC12A /* FFMPEG-NOTICE.txt in Resources */ = {isa = PBXBuildFile; fileRef = 9CA79BFC39E279DA9ABE45A9 /* FFMPEG-NOTICE.txt */; };
+		FA69107CDC3506701A796D87 /* VIDEO-ENCODER-LICENSE.txt in Resources */ = {isa = PBXBuildFile; fileRef = E07B37DEB01D439BEBF7A979 /* VIDEO-ENCODER-LICENSE.txt */; };
+		90C807469213235F62393C8E /* VIDEO-ENCODER-NOTICE.txt in Resources */ = {isa = PBXBuildFile; fileRef = BB824BB51C99B945EFFDE432 /* VIDEO-ENCODER-NOTICE.txt */; };
+		0BC2EB04E21B1EACB97200CB /* YAMNET-LICENSE.txt in Resources */ = {isa = PBXBuildFile; fileRef = 6B275788FA71E5677FA034C8 /* YAMNET-LICENSE.txt */; };
+		829139D38ACF5032D1A132A9 /* YAMNET-NOTICE.txt in Resources */ = {isa = PBXBuildFile; fileRef = 7DB3A11F6CD9C13274EC1623 /* YAMNET-NOTICE.txt */; };
+		28E8913084893CD642E44DC5 /* Roboto-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 58E2F0FE4E7CCC69DF32199F /* Roboto-Regular.ttf */; };
+		953A4248F726800C3C105868 /* DroidSansMono.ttf in Resources */ = {isa = PBXBuildFile; fileRef = C7F1594E6A8F21F616531ACC /* DroidSansMono.ttf */; };
+		51E547AD7006B80F4E55001A /* android-text-metrics.bin in Resources */ = {isa = PBXBuildFile; fileRef = ED78F85542B4AC2CC7211D85 /* android-text-metrics.bin */; };
+		21317EC99E45A2C0F2B4A963 /* FFMPEG-NOTICE-IOS.txt in Resources */ = {isa = PBXBuildFile; fileRef = 53D710A993AFE9E8213E9953 /* FFMPEG-NOTICE-IOS.txt */; };
+		997DFF3A248F01B2839617D2 /* SKIA-LICENSE.txt in Resources */ = {isa = PBXBuildFile; fileRef = CEA0F354A3CECCD0819DF0BB /* SKIA-LICENSE.txt */; };
+		58A301974993E08310F36005 /* VIDEO-ENCODER-NOTICE-IOS.txt in Resources */ = {isa = PBXBuildFile; fileRef = A7773BEE17C236F1019F3069 /* VIDEO-ENCODER-NOTICE-IOS.txt */; };
+		40A91D0F6E43F46F32B0A3E5 /* VIDEO-ENCODER-LICENSE.txt in Resources */ = {isa = PBXBuildFile; fileRef = 7F38079C528EF128040C4363 /* VIDEO-ENCODER-LICENSE.txt */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		7F6D01D6546BCD07518D8398 /* M-Operator.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "M-Operator.app"; sourceTree = BUILT_PRODUCTS_DIR; };
+		23FB0C8DAFD6C301574FFC8A /* iOSApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = iOSApp.swift; sourceTree = "<group>"; };
+		70D2713212DD586FF8435327 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		97BFF822C334B088654F0483 /* sound-events.tflite */ = {isa = PBXFileReference; lastKnownFileType = file; path = "sound-events.tflite"; sourceTree = "<group>"; };
+		03D48B9BDC08AC4F19D83483 /* sound-events-labels.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "sound-events-labels.txt"; sourceTree = "<group>"; };
+		2854524AB276436BAA257BC5 /* FFMPEG-LICENSE.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "FFMPEG-LICENSE.txt"; sourceTree = "<group>"; };
+		9CA79BFC39E279DA9ABE45A9 /* FFMPEG-NOTICE.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "FFMPEG-NOTICE.txt"; sourceTree = "<group>"; };
+		E07B37DEB01D439BEBF7A979 /* VIDEO-ENCODER-LICENSE.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "VIDEO-ENCODER-LICENSE.txt"; sourceTree = "<group>"; };
+		BB824BB51C99B945EFFDE432 /* VIDEO-ENCODER-NOTICE.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "VIDEO-ENCODER-NOTICE.txt"; sourceTree = "<group>"; };
+		6B275788FA71E5677FA034C8 /* YAMNET-LICENSE.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "YAMNET-LICENSE.txt"; sourceTree = "<group>"; };
+		7DB3A11F6CD9C13274EC1623 /* YAMNET-NOTICE.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "YAMNET-NOTICE.txt"; sourceTree = "<group>"; };
+		58E2F0FE4E7CCC69DF32199F /* Roboto-Regular.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "Fonts/Roboto-Regular.ttf"; sourceTree = "<group>"; };
+		C7F1594E6A8F21F616531ACC /* DroidSansMono.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "Fonts/DroidSansMono.ttf"; sourceTree = "<group>"; };
+		ED78F85542B4AC2CC7211D85 /* android-text-metrics.bin */ = {isa = PBXFileReference; lastKnownFileType = file; path = "Fonts/android-text-metrics.bin"; sourceTree = "<group>"; };
+		53D710A993AFE9E8213E9953 /* FFMPEG-NOTICE-IOS.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "Licenses/FFMPEG-NOTICE-IOS.txt"; sourceTree = "<group>"; };
+		CEA0F354A3CECCD0819DF0BB /* SKIA-LICENSE.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "Licenses/SKIA-LICENSE.txt"; sourceTree = "<group>"; };
+		A7773BEE17C236F1019F3069 /* VIDEO-ENCODER-NOTICE-IOS.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "Licenses/VIDEO-ENCODER-NOTICE-IOS.txt"; sourceTree = "<group>"; };
+		7F38079C528EF128040C4363 /* VIDEO-ENCODER-LICENSE.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "../../app/src/main/assets/VIDEO-ENCODER-LICENSE.txt"; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		3806DEFC96CD30D22C0E71FE /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		6B5C078AB2B6FCADF3FD1957 = {
+			isa = PBXGroup;
+			children = (
+				F26156E164E6496471D1E75F /* iosApp */,
+				E67DFA22A169E77B2EB9E251 /* Assets */,
+				EDEC3B8336A02BAE40229612 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		F26156E164E6496471D1E75F /* iosApp */ = {
+			isa = PBXGroup;
+			children = (
+				7F38079C528EF128040C4363 /* VIDEO-ENCODER-LICENSE.txt */,
+				A7773BEE17C236F1019F3069 /* VIDEO-ENCODER-NOTICE-IOS.txt */,
+				CEA0F354A3CECCD0819DF0BB /* SKIA-LICENSE.txt */,
+				53D710A993AFE9E8213E9953 /* FFMPEG-NOTICE-IOS.txt */,
+				ED78F85542B4AC2CC7211D85 /* android-text-metrics.bin */,
+				C7F1594E6A8F21F616531ACC /* DroidSansMono.ttf */,
+				58E2F0FE4E7CCC69DF32199F /* Roboto-Regular.ttf */,
+				23FB0C8DAFD6C301574FFC8A /* iOSApp.swift */,
+				70D2713212DD586FF8435327 /* Info.plist */,
+			);
+			path = iosApp;
+			sourceTree = "<group>";
+		};
+		E67DFA22A169E77B2EB9E251 /* Assets */ = {
+			isa = PBXGroup;
+			children = (
+				97BFF822C334B088654F0483 /* sound-events.tflite */,
+				03D48B9BDC08AC4F19D83483 /* sound-events-labels.txt */,
+				2854524AB276436BAA257BC5 /* FFMPEG-LICENSE.txt */,
+				9CA79BFC39E279DA9ABE45A9 /* FFMPEG-NOTICE.txt */,
+				E07B37DEB01D439BEBF7A979 /* VIDEO-ENCODER-LICENSE.txt */,
+				BB824BB51C99B945EFFDE432 /* VIDEO-ENCODER-NOTICE.txt */,
+				6B275788FA71E5677FA034C8 /* YAMNET-LICENSE.txt */,
+				7DB3A11F6CD9C13274EC1623 /* YAMNET-NOTICE.txt */,
+			);
+			name = Assets;
+			path = ../app/src/main/assets;
+			sourceTree = "<group>";
+		};
+		EDEC3B8336A02BAE40229612 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				7F6D01D6546BCD07518D8398 /* M-Operator.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		42AEFBAE01D2DFD981F7DA7D /* iosApp */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 6D2F3F0C466A0EC0B2062AA7;
+			buildPhases = (
+				4DBC63468C8491EB9F04F6C9 /* Compile Kotlin Framework */,
+				DBAEDAAE674BE07D23447E75 /* Sources */,
+				3806DEFC96CD30D22C0E71FE /* Frameworks */,
+				B098093DFB498EF325D85EDF /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = iosApp;
+			productName = iosApp;
+			productReference = 7F6D01D6546BCD07518D8398 /* M-Operator.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		46F86FAA6BBF9AC94A7E4595 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 2700;
+				LastUpgradeCheck = 2700;
+			};
+			buildConfigurationList = 6D7F5B15D0375C8E47D52728;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = 6B5C078AB2B6FCADF3FD1957;
+			productRefGroup = EDEC3B8336A02BAE40229612 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				42AEFBAE01D2DFD981F7DA7D /* iosApp */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		B098093DFB498EF325D85EDF /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				40A91D0F6E43F46F32B0A3E5 /* VIDEO-ENCODER-LICENSE.txt in Resources */,
+				58A301974993E08310F36005 /* VIDEO-ENCODER-NOTICE-IOS.txt in Resources */,
+				997DFF3A248F01B2839617D2 /* SKIA-LICENSE.txt in Resources */,
+				21317EC99E45A2C0F2B4A963 /* FFMPEG-NOTICE-IOS.txt in Resources */,
+				51E547AD7006B80F4E55001A /* android-text-metrics.bin in Resources */,
+				953A4248F726800C3C105868 /* DroidSansMono.ttf in Resources */,
+				28E8913084893CD642E44DC5 /* Roboto-Regular.ttf in Resources */,
+				9461DCDDDD6C6E3296E5F356 /* sound-events.tflite in Resources */,
+				1DDDF609E0D548AA8779AB2E /* sound-events-labels.txt in Resources */,
+				C79484EA7AE4F4CA0C142459 /* FFMPEG-LICENSE.txt in Resources */,
+				63C24823D7D287FC76EFC12A /* FFMPEG-NOTICE.txt in Resources */,
+				FA69107CDC3506701A796D87 /* VIDEO-ENCODER-LICENSE.txt in Resources */,
+				90C807469213235F62393C8E /* VIDEO-ENCODER-NOTICE.txt in Resources */,
+				0BC2EB04E21B1EACB97200CB /* YAMNET-LICENSE.txt in Resources */,
+				829139D38ACF5032D1A132A9 /* YAMNET-NOTICE.txt in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXShellScriptBuildPhase section */
+		4DBC63468C8491EB9F04F6C9 /* Compile Kotlin Framework */ = {
+			isa = PBXShellScriptBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+			);
+			name = "Compile Kotlin Framework";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "if [ \"YES\" = \"$OVERRIDE_KOTLIN_BUILD_IDE_SUPPORTED\" ]; then\n  echo \"Skipping Gradle build task invocation due to OVERRIDE_KOTLIN_BUILD_IDE_SUPPORTED environment variable set to \\\"YES\\\"\"\n  exit 0\nfi\ncd \"$SRCROOT/..\"\n./gradlew :shared:embedAndSignAppleFrameworkForXcode\n";
+		};
+/* End PBXShellScriptBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		DBAEDAAE674BE07D23447E75 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				3EB565EB665AAA82867702EB /* iOSApp.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		4257995D5FEB097455192277 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.5;
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ONLY_ACTIVE_ARCH = YES;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+			};
+			name = Debug;
+		};
+		CE7A3CB3B7BB14CB7E72BBF7 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.5;
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				SWIFT_COMPILATION_MODE = wholemodule;
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		9551FA205EEDB822C0C0C876 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = "";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 21;
+				ENABLE_PREVIEWS = NO;
+				FRAMEWORK_SEARCH_PATHS = (
+					"$(inherited)",
+					"$(SRCROOT)/../shared/build/xcode-frameworks/$(CONFIGURATION)/$(SDK_NAME)",
+				);
+				INFOPLIST_FILE = iosApp/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 2.5.1;
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-framework",
+					Shared,
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.moperator;
+				PRODUCT_NAME = "M-Operator";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		B13417540F0CA686AB156AEE /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = "";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 21;
+				ENABLE_PREVIEWS = NO;
+				FRAMEWORK_SEARCH_PATHS = (
+					"$(inherited)",
+					"$(SRCROOT)/../shared/build/xcode-frameworks/$(CONFIGURATION)/$(SDK_NAME)",
+				);
+				INFOPLIST_FILE = iosApp/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 2.5.1;
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-framework",
+					Shared,
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.moperator;
+				PRODUCT_NAME = "M-Operator";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		6D7F5B15D0375C8E47D52728 = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				4257995D5FEB097455192277 /* Debug */,
+				CE7A3CB3B7BB14CB7E72BBF7 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		6D2F3F0C466A0EC0B2062AA7 = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				9551FA205EEDB822C0C0C876 /* Debug */,
+				B13417540F0CA686AB156AEE /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = 46F86FAA6BBF9AC94A7E4595 /* Project object */;
+}

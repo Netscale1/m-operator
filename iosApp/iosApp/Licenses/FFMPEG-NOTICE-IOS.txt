@@ -1,0 +1,7 @@
+This application uses FFmpeg 8.0.3 libraries under the GNU Lesser General Public License, version 2.1 or later.
+Copyright FFmpeg developers and contributors.
+Source: https://ffmpeg.org/releases/ffmpeg-8.0.3.tar.xz
+FFmpeg is statically linked and unmodified. Its AAC and H.264 decoders are enabled.
+The app's object files and build steps for relinking it against a modified FFmpeg are available on request.
+The video exporter is a separate FFmpeg and x264 build, described in VIDEO-ENCODER-NOTICE-IOS.txt.
+The full license is included below.

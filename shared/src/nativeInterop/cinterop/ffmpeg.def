@@ -1,0 +1,3 @@
+headers = mo_ffmpeg.h mo_export.h
+staticLibraries = libmoperator-ffmpeg.a libmoperator-export.a
+package = com.moperator.ffmpeg

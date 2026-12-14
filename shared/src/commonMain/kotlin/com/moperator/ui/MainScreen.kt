@@ -1,0 +1,627 @@
+package com.moperator.ui
+
+import com.moperator.platform.nanoTime
+import com.moperator.gfx.gfx
+import com.moperator.gfx.Paint
+import com.moperator.gfx.PaintAlign
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlin.math.PI
+import kotlin.math.cos
+
+private val UPPER = listOf("VIDEO", "PATTERN", "MIXER", "TEMPO", "SLICES")
+private val LOWER = listOf("KEYPAD", "XY")
+private val CARD = RoundedCornerShape(18.dp)
+
+@Composable
+fun MainScreen(state: AppState) {
+    val renderer = androidx.compose.runtime.remember(state) { com.moperator.video.VideoRenderer() }
+    androidx.compose.runtime.DisposableEffect(renderer) { onDispose { renderer.close() } }
+    LaunchedEffect(Unit) {
+        while (true) withFrameNanos { state.poll(it) }
+    }
+    val upper = rememberSaveable(saver = CardPager.saver(UPPER.size)) { CardPager(UPPER.size) }
+    val lower = rememberSaveable(saver = CardPager.saver(LOWER.size)) { CardPager(LOWER.size) }
+    LaunchedEffect(upper.current) {
+        if (upper.current == 1) state.releasePattern()
+    }
+
+    Box(Modifier.fillMaxSize().background(CREAM)) {
+
+        BoxWithConstraints(Modifier.fillMaxSize().mainPadding()) {
+            val baseWidth = maxWidth.coerceAtMost(520.dp)
+            val fullBarHeight = topBarHeight(maxWidth)
+            val stackedHeight = minOf(baseWidth * (5f / 6),
+                (maxHeight - fullBarHeight - 132.5.dp) / (1 + CardPager.PITCH), maxHeight / 2 - 98.2.dp)
+            // Keep four 48dp pads across each card when a short window needs another arrangement.
+            val sideBySide = stackedHeight < 192.dp && maxWidth >= 472.8.dp
+            val barWidth = if (sideBySide) baseWidth else maxWidth
+            val barHeight = topBarHeight(barWidth, (maxWidth - barWidth) / 2)
+            val fittingHeight = if (sideBySide) minOf(
+                ((maxWidth - 12.dp) / 2).coerceAtMost(520.dp) * (5f / 6), maxHeight - barHeight - 132.5.dp,
+            ) else stackedHeight
+            val scroll = fittingHeight < 192.dp
+            val panelWidth = (fittingHeight.coerceAtLeast(192.dp) * (6f / 5)).coerceAtMost(baseWidth)
+            val cardHeight = panelWidth * (5f / 6)
+            val pageInset = panelWidth / 12
+            // Side by side, each column clips its cards; stacked, the neighbours show out to the window edge.
+            val reach = if (sideBySide) 0.dp else ((maxWidth - panelWidth) / 2).coerceAtLeast(0.dp)
+            val labelTop = maxHeight / 2 - cardHeight * CardPager.PITCH - 30.3.dp
+            @Composable fun UpperLabel() {
+                Box(Modifier.width(panelWidth).height(30.3.dp)) {
+                    SlidingLabel(upper, UPPER) { upper.goTo((upper.current + 1) % UPPER.size) }
+                }
+            }
+            @Composable fun LowerLabel() {
+                Box(Modifier.width(panelWidth).height(32.2.dp)) { LowerLabels(state, lower) }
+            }
+            @Composable fun UpperPanel() {
+                BoxWithAspect(Modifier.width(panelWidth).anchor(state, "upper")) {
+                    // The picture takes only vertical drags, so a sideways swipe anywhere on it turns the page; slice
+                    // keeps its edges for the trim handles, and the lower row's pads sound on touch.
+                    CardRow(upper, pageInset, reach = reach, grab = { when (it) { 0 -> Dp.Infinity; 4 -> 0.dp; else -> EDGE_GRAB } }) { page ->
+                        when (page) {
+                            0 -> VideoPage(state, renderer)
+                            1 -> PatternPage(state)
+                            2 -> MixerPage(state)
+                            3 -> TempoPage(state)
+                            else -> SlicePage(state)
+                        }
+                    }
+                }
+            }
+            @Composable fun LowerPanel() {
+                BoxWithAspect(Modifier.width(panelWidth).anchor(state, "lower")) {
+                    CardRow(lower, pageInset, nestedLayers = true, reach = reach) { page ->
+                        if (page == 1) XyPage(state)
+                        else {
+                            state.version
+                            val selected = if (state.fxPanel) 8 else state.track * 2 + if (state.melodic) 1 else 0
+                            TrackPanels(selected, count = 9) { panel, active ->
+                                if (panel == 8) FxPage(state, active)
+                                else KeypadPage(state, panel / 2, active, melodic = panel % 2 == 1)
+                            }
+                        }
+                    }
+                }
+            }
+            Column(
+                Modifier.fillMaxSize().then(if (scroll) Modifier.verticalScroll(rememberScrollState()) else Modifier),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                TopBar(state, barWidth, barHeight)
+                Spacer(Modifier.height(if (sideBySide || scroll) 4.dp else (labelTop - barHeight).coerceAtLeast(4.dp)))
+                if (sideBySide) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Column(Modifier.clipToBounds()) { UpperLabel(); UpperPanel(); Spacer(Modifier.height(32.2.dp)) }
+                        Column(Modifier.clipToBounds()) { Spacer(Modifier.height(30.3.dp)); LowerPanel(); LowerLabel() }
+                    }
+                } else {
+                    UpperLabel()
+                    UpperPanel()
+                    Spacer(Modifier.height(cardHeight * (CardPager.PITCH - 1)))
+                    LowerPanel()
+                    LowerLabel()
+                }
+                if (!scroll) Spacer(Modifier.weight(1f))
+                BottomBar(state)
+            }
+        }
+
+        state.version
+        val uAnchor = state.anchors["upper"]
+        if (upper.offset < 1.25f && state.emptyTrack && uAnchor != null) {
+            val start = androidx.compose.runtime.remember { nanoTime() }
+            val unit = uAnchor.width * (5f / 6) / 1200
+            val left = uAnchor.left + uAnchor.width / 12
+            fun phase() = ((state.frame - start).coerceAtLeast(0L) % 1_000_000_000L) / 1_000_000_000f
+            Box(Modifier.fillMaxSize().graphicsLayer { translationX = -upper.offset * unit * 1200 * CardPager.PITCH }) {
+                Canvas(Modifier.fillMaxSize()) {
+                    val t = (phase() * 3).coerceAtMost(1f)
+                    val height = (28.85f + 383.7f * t * t * (3 - 2 * t)) * unit
+                    val cx = left + 784 * unit
+                    val bottom = uAnchor.top + 291 * unit
+                    val top = bottom - height
+                    val col = Color(0xFF0F5A40)
+                    clipRect(top = uAnchor.top - 146.1f * unit, bottom = bottom) {
+                        drawLine(col, Offset(cx, top + 24 * unit), Offset(cx, bottom), 8 * unit)
+                        drawPath(Path().apply {
+                            moveTo(cx, top); lineTo(cx + 17 * unit, top + 28 * unit)
+                            lineTo(cx - 17 * unit, top + 28 * unit); close()
+                        }, col)
+                    }
+                }
+                val density = androidx.compose.ui.platform.LocalDensity.current
+                Box(Modifier.offset { androidx.compose.ui.unit.IntOffset((left + 816 * unit).toInt(), (uAnchor.top + 91.5f * unit).toInt()) }
+                    .graphicsLayer {
+                        alpha = if (phase() < 5f / 6) 1f else 0f
+                        scaleX = 1.05f
+                        transformOrigin = TransformOrigin(0f, 0f)
+                    }) {
+                    val importSize = (46 * unit / density.density).sp
+                    androidx.compose.foundation.text.BasicText(androidSpaced("IMPORT\nSAMPLES\nFROM\nVIDEO", "roboto400", importSize, 0.sp, density), style = androidx.compose.ui.text.TextStyle(
+                        color = NAVY, fontSize = importSize,
+                        lineHeight = (52 * unit / density.density).sp,
+                        fontFamily = PlainFont,
+                    ))
+                }
+            }
+        }
+        Overlays(state, upper.current, lower.current, renderer)
+    }
+}
+
+@Composable
+private fun BoxWithAspect(modifier: Modifier, content: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit) {
+    BoxWithConstraints(modifier.widthIn(max = 520.dp).fillMaxWidth()) {
+        Box(Modifier.fillMaxWidth().height(maxWidth * (5f / 6))) { content() }
+    }
+}
+
+/** The song's video alone on black, where the video panel sits; tap anywhere to leave. */
+@Composable
+private fun Preview(state: AppState, renderer: com.moperator.video.VideoRenderer) {
+    BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black).clickable(interactionSource = null, indication = null) { state.closePreview() }) {
+        val top = 113.dp.coerceAtMost((maxHeight - 32.dp).coerceAtLeast(0.dp))
+        val panelWidth = minOf(maxWidth, 520.dp, (maxHeight - top - 32.dp).coerceAtLeast(0.dp) * (6f / 5))
+        Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+            Spacer(Modifier.height(top))
+            BoxWithAspect(Modifier.width(panelWidth)) {
+                Canvas(Modifier.fillMaxSize().padding(horizontal = panelWidth / 12).clip(CARD)) {
+                    state.frame
+                    drawIntoCanvas {
+                        renderer.draw(it.gfx(), size.width.toInt(), size.height.toInt(), state.engine, state.song, state.engine.framesRendered, state.videoClock.frame,
+                            previewTrack = state.engine.videoTrackFor(if (state.fxPanel) 0 else state.track))
+                    }
+                }
+            }
+            Spacer(Modifier.weight(1f))
+            Label("TAP TO EXIT", 12.sp, MUTED, Modifier.padding(bottom = 18.dp), spacing = 1.sp)
+        }
+    }
+}
+
+/** The title belongs to the base sheet and follows the shared page position. */
+@Composable
+private fun SlidingLabel(pager: CardPager, names: List<String>, onClick: () -> Unit) {
+    BoxWithConstraints(Modifier.widthIn(max = 520.dp).fillMaxWidth()) {
+        val density = androidx.compose.ui.platform.LocalDensity.current
+        val pitch = with(density) { (maxWidth * (5f / 6)).toPx() * CardPager.PITCH }
+        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+            for (page in names.indices) Box(Modifier.graphicsLayer { translationX = (page - pager.offset) * pitch }) {
+                PageLabel(names[page], onClick = onClick)
+            }
+        }
+    }
+}
+
+@Composable
+private fun PageLabel(text: String, width: Dp = 130.dp, onClick: () -> Unit) {
+
+    Canvas(Modifier.semantics { contentDescription = text }.clickable(onClick = onClick).size(width, 26.dp).padding(top = 0.dp)) {
+        val cap = 9.5.dp.toPx()
+        drawLabelBox(text, size.width / 2, size.height * 0.5f + cap / 2, cap, null, MUTED, squeeze = 0.66f)
+    }
+}
+
+// ------------------------------------------------------------------ top bar
+
+/** Reserve the screenshot's central camera gap; wider cutouts move the controls below it. */
+@Composable
+private fun topBarHeight(width: Dp, left: Dp = 0.dp): Dp {
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val cutoutTop = cutoutTopPx()
+    val rects = cutoutRects()
+    val px = with(density) { width.toPx() }
+    val offset = with(density) { left.toPx() }
+    val overlapsControls = rects.any { it.top < cutoutTop && it.right > offset && it.left < offset + px &&
+        (it.left < offset + px * .44f || it.right > offset + px * .56f) }
+    val top = if (overlapsControls) maxOf(width * .045f, with(density) { cutoutTop.toDp() } + 4.dp) else width * .045f
+    return top + width * .083f
+}
+
+@Composable
+private fun TopBar(state: AppState, width: Dp, height: Dp) {
+    BoxWithConstraints(Modifier.width(width).height(height)) {
+        val unit = maxWidth
+        val h = unit * .083f
+        val top = height - h
+        fun position(x: Float, width: Float) = Modifier.offset(unit * x, top).size(unit * width, h)
+        // EDIT tag: 75 x 37 dp, rounded left corners, a rounded arrow tip
+        Canvas(position(.03f, .17f).anchor(state, "edit").clickable { state.toggleEdit() }) {
+            state.version
+            val w = size.width; val h = size.height
+            val p = Path().apply {
+                moveTo(w * 0.067f, 0f)
+                lineTo(w * 0.715f, 0f)
+                lineTo(w * 0.95f, h * 0.36f)
+                quadraticBezierTo(w * 1.0f, h * 0.5f, w * 0.95f, h * 0.64f)
+                lineTo(w * 0.715f, h)
+                lineTo(w * 0.067f, h)
+                quadraticBezierTo(0f, h, 0f, h * 0.86f)
+                lineTo(0f, h * 0.14f)
+                quadraticBezierTo(0f, 0f, w * 0.067f, 0f)
+                close()
+            }
+            drawPath(p, UI_MUSTARD)
+            drawLabelBox("EDIT", w * 0.455f, h * 0.72f, h * 0.44f, w * 0.625f, CREAM)
+            if (state.edit) drawCircle(UI_MUSTARD, h * 0.1f, Offset(w * 0.98f, h * 1.03f))
+        }
+        // REC: 37 dp, turns mustard while editing
+        Canvas(
+            position(.23f, .083f).anchor(state, "rec").pointerInput(state) {
+                // Each finger arms or disarms immediately, before the next pad hit.
+                awaitPointerEventScope {
+                    while (true) {
+                        for (change in awaitPointerEvent().changes) {
+                            if (change.pressed && !change.previousPressed && !change.isConsumed) {
+                                change.consume()
+                                state.recButton()
+                            }
+                        }
+                    }
+                }
+            }
+        ) {
+            drawRoundRect(if (state.edit) UI_MUSTARD else UI_ORANGE, cornerRadius = CornerRadius(size.width * 0.16f))
+            if (state.edit || !state.liveRec || state.recDotVisible) drawCircle(CREAM, size.width * 0.24f)
+        }
+        // PLAY: a triangle with softened corners, 26 x 31 dp. It never turns into a stop sign: while
+        // the song plays it breathes with the beat, swelling about 19 % on every beat.
+        Canvas(
+            position(.35f, .083f).anchor(state, "play")
+                .semantics { contentDescription = if (state.playing) "STOP" else "PLAY" }
+                .clickable(role = Role.Button, onClick = state::togglePlay)
+                .pointerInput(state) {
+                    // Start or stop on contact. Consume the down before clickable sees it,
+                    // keeping its keyboard and accessibility actions without a second toggle.
+                    awaitEachGesture {
+                        awaitFirstDown().consume()
+                        state.togglePlay()
+                    }
+                },
+        ) {
+            var sc = 1f
+            if (state.playing) {
+                state.frame
+                val e = state.engine
+                val frac = ((e.framesRendered - e.stepStartFrame).toFloat() / e.uiStepLen.toFloat()).coerceIn(0f, 1f)
+                val phase = (((state.step.coerceAtLeast(0) % 4) + frac) / 4f)
+                sc = 1f + 0.19f * (0.5f + 0.5f * cos(2f * PI.toFloat() * phase))
+            }
+            val r = size.height * (31f / 37) * 0.07f
+            val hh = size.height * (31f / 37)
+            val ww = size.width * (26f / 37)
+            val ox = (size.width - ww) / 2f
+            val oy = (size.height - hh) / 2f
+            val p = Path().apply {
+                moveTo(ox + r, oy + r)
+                lineTo(ox + ww - r, oy + hh * 0.5f)
+                lineTo(ox + r, oy + hh - r)
+                close()
+            }
+            scale(sc, Offset(ox + ww * 0.4f, oy + hh * 0.5f)) {
+                drawPath(p, UI_PLAY)
+                drawPath(p, UI_PLAY, style = Stroke(r * 2f, join = androidx.compose.ui.graphics.StrokeJoin.Round))
+            }
+        }
+        // SAMPLE (green): film a new sample for the selected track; resting while FX is open
+        Canvas(position(.565f, .1125f).anchor(state, "sample").clickable { if (!state.fxPanel) state.openSample() }) {
+            state.version
+            val w = size.width; val h = size.height
+            drawRoundRect(UI_GREEN.copy(alpha = if (state.fxPanel) 0.3f else 1f), cornerRadius = CornerRadius(h * 0.1f))
+            // a line coming in from the left, down and up through two bends, then an arrow
+            val p = Path().apply {
+                moveTo(0f, h * 0.5f)
+                lineTo(w * 0.195f, h * 0.5f)
+                quadraticBezierTo(w * 0.27f, h * 0.5f, w * 0.27f, h * 0.58f)
+                lineTo(w * 0.27f, h * 0.62f)
+                arcTo(androidx.compose.ui.geometry.Rect(Offset(w * 0.345f, h * 0.62f), w * 0.075f), 180f, -180f, false)
+                lineTo(w * 0.42f, h * 0.31f)
+                arcTo(androidx.compose.ui.geometry.Rect(Offset(w * 0.5f, h * 0.31f), w * 0.08f), 180f, 180f, false)
+                lineTo(w * 0.58f, h * 0.47f)
+                quadraticBezierTo(w * 0.58f, h * 0.5625f, w * 0.64f, h * 0.5625f)
+                lineTo(w * 0.74f, h * 0.5625f)
+            }
+            drawPath(p, CREAM, style = Stroke(h * 0.08f, cap = StrokeCap.Butt, join = androidx.compose.ui.graphics.StrokeJoin.Round))
+            val arrow = Path().apply {
+                moveTo(w * 0.738f, h * 0.42f)
+                lineTo(w * 0.926f, h * 0.566f)
+                lineTo(w * 0.738f, h * 0.714f)
+                close()
+            }
+            drawPath(arrow, CREAM)
+        }
+        Canvas(position(.71f, .133f).anchor(state, "guide").clickable { state.showGuide = true }) {
+            drawLabelBox("GUIDE", size.width / 2, size.height * 0.72f, size.height * 0.4f, size.width * 0.84f, NAVY)
+        }
+        // settings: a grey ring round a black cog with square notches
+        Canvas(position(.885f, .083f).anchor(state, "menu").clickable { state.openFile() }) {
+            val d = size.width
+            drawCircle(UI_GEAR, d * 0.5f)
+            drawCircle(CREAM, d * 0.35f)
+            drawCircle(UI_PLAY, d * 0.29f)
+            for (i in 0 until 8) {
+                rotate(15f + i * 45f, center) {
+                    drawRect(CREAM, Offset(center.x - d * 0.045f, center.y - d * 0.31f), Size(d * 0.09f, d * 0.09f))
+                }
+            }
+        }
+    }
+}
+
+// ------------------------------------------------------------------ lower labels and bottom bar
+
+@Composable
+private fun LowerLabels(state: AppState, pager: CardPager) {
+    state.version
+    state.track
+    BoxWithConstraints(Modifier.widthIn(max = 520.dp).fillMaxWidth().padding(top = 4.dp)) {
+        val density = androidx.compose.ui.platform.LocalDensity.current
+        val compact = maxWidth < 340.dp
+        val modeInset = if (compact) maxWidth / 12 else 40.dp
+        val labelWidth = if (compact) (maxWidth - modeInset * 2 - 100.dp).coerceIn(26.dp, 130.dp) else 130.dp
+        val modePivotX = with(density) { maxWidth.toPx() / 2 - modeInset.toPx() }
+        val cardWidth = with(density) { (maxWidth * (5f / 6)).toPx() }
+        for (page in 0 until pager.count) {
+            val motion = pager.cards[page]
+            if (page == 0 && !state.edit && !state.fxPanel) Row(
+                Modifier.align(Alignment.CenterStart).padding(start = modeInset)
+                    .graphicsLayer {
+                        translationX = (page - pager.offset) * cardWidth * CardPager.PITCH - motion.x * motion.focus * cardWidth / 1200f
+                        translationY = -.5f * motion.y * motion.focus * cardWidth / 1200f
+                        rotationZ = .5f * motion.angle * motion.focus
+                        transformOrigin = TransformOrigin(modePivotX / size.width, .5f - cardWidth * (653f / 1200f) / size.height)
+                    }.then(if (compact) Modifier.width(96.dp) else Modifier)
+                    .anchor(state, "mode").clickable { state.toggleMode() }.padding(vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Canvas(Modifier.size(11.dp)) {
+                    drawRect(NAVY, Offset(0f, 0f), Size(size.width * 0.65f, size.height * 0.65f), style = Stroke(1.5f))
+                    drawRect(NAVY, Offset(size.width * 0.35f, size.height * 0.35f), Size(size.width * 0.65f, size.height * 0.65f), style = Stroke(1.5f))
+                }
+                Spacer(Modifier.width(5.dp))
+                Label(if (state.melodic) "MELODIC" else "DRUMS", 12.sp, NAVY)
+            }
+            Box(Modifier.align(if (compact) Alignment.CenterEnd else Alignment.Center)
+                .padding(end = if (compact) modeInset else 0.dp)
+                .graphicsLayer { translationX = (page - pager.offset) * cardWidth * CardPager.PITCH }) {
+                PageLabel(if (page == 1) "XY" else if (state.edit) "EDIT" else if (state.fxPanel) "FX" else "KEYPAD", labelWidth) {
+                    pager.goTo((pager.current + 1) % pager.count)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BottomBar(state: AppState) {
+    BoxWithConstraints(Modifier.widthIn(max = 520.dp).fillMaxWidth().height(66.dp).anchor(state, "tracks")) {
+        val unit = maxWidth
+        val h = unit * .083f
+        fun position(x: Float, width: Float) = Modifier.offset(unit * x, 6.dp).size(unit * width, h)
+        Canvas(position(.11f, .075f)) {
+            drawLabelBox("TR", size.width / 2, size.height * 0.9f, size.height * 0.62f, size.width, NAVY)
+        }
+        for (t in 0 until 4) {
+            Canvas(
+                position(.23f + t * .14f, .125f).anchor(state, "track$t")
+                    .clickable { state.selectTrack(t) }
+            ) {
+                val sel = state.track == t && !state.fxPanel
+                val w = size.width
+                drawRoundRect(if (sel) UI_TR_ON else UI_TR_OFF, size = Size(w, size.height), cornerRadius = CornerRadius(size.height * 0.1f))
+                drawLabelBox("${t + 1}", w / 2, size.height * 0.78f, size.height * 0.5f, null, CREAM)
+            }
+        }
+        // FX: square but for a deeply rounded bottom-right corner
+        Canvas(
+            position(.82f, .135f).anchor(state, "fx")
+                .semantics { contentDescription = "Open FX" }
+                .clickable(role = Role.Button, onClick = state::toggleFxPanel)
+                .pointerInput(state) {
+                    // Route a second finger to FX immediately. A click on release would clear its pad.
+                    awaitEachGesture {
+                        awaitFirstDown().consume()
+                        state.toggleFxPanel()
+                    }
+                },
+        ) {
+            state.version
+            val w = size.width; val h = size.height
+            val small = h * 0.05f; val big = h * 0.38f
+            val p = Path().apply {
+                moveTo(small, 0f); lineTo(w - small, 0f)
+                quadraticBezierTo(w, 0f, w, small)
+                lineTo(w, h - big)
+                quadraticBezierTo(w, h, w - big, h)
+                lineTo(small, h)
+                quadraticBezierTo(0f, h, 0f, h - small)
+                lineTo(0f, small)
+                quadraticBezierTo(0f, 0f, small, 0f)
+                close()
+            }
+            drawPath(p, if (state.fxPanel) FX_ON else UI_FX_OFF)
+            drawLabelBox("FX", w * 0.48f, h * 0.7f, h * 0.38f, w * 0.54f, CREAM)
+        }
+    }
+}
+
+// ------------------------------------------------------------------ overlays
+
+@Composable
+private fun Overlays(state: AppState, upperPage: Int, lowerPage: Int, renderer: com.moperator.video.VideoRenderer) {
+    if (state.showFile) FileScreen(state)
+    if (state.showSample) SampleScreen(state)
+    if (state.preview && !state.importing) Preview(state, renderer)
+    state.busy?.let { label ->
+        if (label == "EXPORTING") ExportScreen(state) else if (label == "LOADING") {
+
+            Box(Modifier.fillMaxSize().pointerInput(Unit) {})
+        } else {
+
+            val u = state.anchors["upper"]
+            Box(Modifier.fillMaxSize().pointerInput(Unit) {}) {
+                if (u != null) {
+                    val dens = androidx.compose.ui.platform.LocalDensity.current
+                    val frac = state.busyProgress.coerceIn(0.03f, 1f)
+                    Box(
+                        Modifier
+                            .offset { androidx.compose.ui.unit.IntOffset((u.left + 37.3f * dens.density).toInt(), (u.top + u.height * 0.406f).toInt()) }
+                            .size(with(dens) { ((u.width - 74.6f * dens.density) * frac).toDp() }, with(dens) { (u.height * 0.19f).toDp() })
+                            .clip(androidx.compose.foundation.shape.RoundedCornerShape(topEnd = 3.dp, bottomEnd = 3.dp))
+                            .background(Color(0xFF0F5A40))
+                    ) {
+                        Label(label, 12.sp, CREAM, Modifier.padding(start = 10.dp, top = 16.dp), lines = 1, spacing = 0.sp, literal = true, plain = true)
+                    }
+                }
+            }
+        }
+    }
+    state.toast?.let { msg ->
+        Box(Modifier.fillMaxSize().barsPadding(), contentAlignment = Alignment.Center) {
+            Label(msg, 13.sp, CREAM, Modifier.background(NAVY, RoundedCornerShape(3.dp)).padding(horizontal = 8.dp, vertical = 5.dp), lines = 3, spacing = 0.sp, literal = true, plain = true, align = TextAlign.Start)
+        }
+    }
+    state.error?.let {
+        Dim(onDismiss = { state.error = null }) {
+            Sheet {
+                Label("oops", 22.sp, Color(Pal.CRIMSON), weight = FontWeight.Light)
+                Spacer(Modifier.height(6.dp))
+                Label(it, 12.sp, NAVY, lines = 4)
+            }
+        }
+    }
+    if (state.showGuide) GuideOverlay(state, upperPage, lowerPage)
+    if (state.showHelp) {
+        Dim(onDismiss = { state.showHelp = false }) {
+            Sheet {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    Label("guide", 22.sp, NAVY, weight = FontWeight.Light)
+                    Spacer(Modifier.height(10.dp))
+                    listOf(
+                        "● record" to "arm live recording: what you play lands in the pattern while it plays",
+                        "SAMPLE" to "the green button films a new sample for the selected track",
+                        "EDIT" to "tap to add or remove a step. slide up or down on a step to change its sound or note",
+                        "drums / melodic" to "one slice per pad, or one slice played as a scale (LA TI DO RE / MI FA SO SI)",
+                        "top panel" to "swipe or tap the side panels: video · pattern · mixer · tempo · slices",
+                        "video" to "drag up / down on the picture to change the video filter",
+                        "pattern" to "tap to select, hold several to chain. COPY then tap a target. LINK, tap patterns in order, LINK again.",
+                        "mixer" to "drag crayons for volume, tap numbers to mute",
+                        "tempo" to "drag the metronome for bpm, the swing dial or box for swing, the key box for key",
+                        "slice" to "select a sample on the keypad. Pinch to zoom; slide the waveform to pan. Tap the side panel to leave.",
+                        "slice trim" to "drag the bottom in/out handles, separately or together. The ends can meet but cannot cross.",
+                        "slice view" to "selecting a pad centers its start and keeps the zoom. Each track remembers its view.",
+                        "xy" to "swipe the lower panel to XY. EDIT shows pitch above and filter below; drag either lane to edit each step",
+                        "video XY" to "select FX, then XY: four corners select videos 1–4. REC records movement; EDIT changes X and Y per step",
+                        "FX" to "hold effects together to combine them; REC records them. EDIT adds the last effect or clears a step",
+                        "file" to "songs: new, copy, load, delete, export an mp4 music video",
+                    ).forEach { (k, v) ->
+                        Row(Modifier.padding(vertical = 3.dp)) {
+                            Label(k, 11.sp, Color(Pal.ORANGE), Modifier.width(96.dp))
+                            Label(v, 11.sp, NAVY, lines = 4)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Dim(onDismiss: (() -> Unit)? = null, content: @Composable () -> Unit) {
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(Color(0x88E9E5DC))
+            .then(if (onDismiss != null) Modifier.clickable(onClick = onDismiss) else Modifier.pressable({}, {})),
+        contentAlignment = Alignment.Center,
+    ) { content() }
+}
+
+@Composable
+private fun Sheet(content: @Composable () -> Unit) {
+    Column(
+        Modifier
+            .padding(24.dp)
+            .widthIn(max = 400.dp)
+            .fillMaxWidth()
+            .background(Color(0xFFF3F0E9), RoundedCornerShape(18.dp))
+            .border(1.dp, Color(0xFFD5D1C7), RoundedCornerShape(18.dp))
+            .padding(22.dp)
+    ) { content() }
+}
+
+@Composable
+private fun ExportScreen(state: AppState) {
+    val navy = Color(0xFF20255E)
+    Box(Modifier.fillMaxSize().background(navy).pointerInput(Unit) {}) {
+        Column(Modifier.align(Alignment.TopEnd).barsPadding().padding(top = 14.dp, end = 22.dp).clickable { state.abortExport() }.padding(6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Label("ABORT", 16.sp, CREAM, spacing = 0.sp, literal = true, plain = true)
+            Box(Modifier.width(46.dp).height(3.dp).background(CREAM))
+        }
+        Canvas(Modifier.align(Alignment.TopStart).fillMaxWidth().padding(top = 212.dp).height(68.dp)) {
+            val p = state.busyProgress.coerceIn(0.02f, 1f)
+            drawRect(CREAM, Offset.Zero, Size(size.width * p, size.height))
+            clipRect(left = size.width * p) {
+                var x = -size.height
+                while (x < size.width) {
+                    drawLine(CREAM.copy(alpha = 0.85f), Offset(x, size.height), Offset(x + size.height, 0f), 2.4f)
+                    x += 9f
+                }
+            }
+            drawLabel("RENDERING", size.width * 0.058f, size.height * 0.6f, size.height * 0.21f, navy, PaintAlign.LEFT, plain = true)
+        }
+    }
+}

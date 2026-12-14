@@ -1,0 +1,15 @@
+The software video exporter uses FFmpeg and x264, licensed under the GNU General
+Public License version 2 or later (VIDEO-ENCODER-LICENSE.txt).
+
+FFmpeg: Copyright the FFmpeg developers, https://ffmpeg.org/
+Source: https://github.com/FFmpeg/FFmpeg/tree/448a9aaa78119e0ac059ed08fa17613df63c780b
+x264: Copyright the x264 developers, https://www.videolan.org/developers/x264.html
+Source: https://code.videolan.org/videolan/x264/-/tree/cde9a93
+
+The unmodified upstream sources are built as a static, symbol-isolated part of
+libmoperator-video.so. This library only encodes app-generated video and audio;
+it contains no media decoders, demuxers or network protocols. The separate float
+AAC importer uses the FFmpeg version described in FFMPEG-NOTICE.txt.
+
+Exact source archives, SHA-256 checksums, build options and JNI source are provided
+in tools/video-encoder/build.py and tools/video-encoder/bridge.c in this app's source.
