@@ -1,4 +1,4 @@
-# M-Operator 2.5.5 for Android
+# M-Operator 2.5.6 for Android
 
 Create a beat from a short video, arrange patterns and export a video. Audio event recognition runs offline using the 521 standard YAMNet classes. Short sounds, overlapping hits and cymbals can be misidentified. Listen to the assigned pads before exporting.
 
@@ -16,7 +16,7 @@ On Windows use gradlew.bat. A new Gradle installation needs network access to do
 
 This snapshot contains Android and shared source, tests, build scripts, the Gradle wrapper, bundled native inputs, YAMNet and its conversion tools. This guide replaces the repository overview. Four precompiled iOS static libraries are omitted. iOS source is included for reference. This distribution targets Android.
 
-For native builds extract mobile-operator-2.5.5-multimedia-sources.tar.gz separately. Use BUILDING-NATIVE.txt and SOURCE-SHA256SUMS.txt in that archive. The native scripts place rebuilt libraries in the extracted multimedia tree. Copy the resulting app/src/main/jniLibs directories into a working copy of this project before building.
+For native builds extract mobile-operator-2.5.6-multimedia-sources.tar.gz separately. Use BUILDING-NATIVE.txt and SOURCE-SHA256SUMS.txt in that archive. The native scripts place rebuilt libraries in the extracted multimedia tree. Copy the resulting app/src/main/jniLibs directories into a working copy of this project before building.
 
 The shipped model can be used without running Python. The [conversion instructions](tools/sound-model/README.md) include the upstream checkpoint, software versions and checksums. The optional acoustic kits mentioned there are separate test inputs. Neither is required to build the app.
 
