@@ -5,6 +5,7 @@ import com.moperator.gfx.PaintAlign
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -58,13 +59,13 @@ fun SampleScreen(state: AppState) {
                 // RECORD WITH CAMERA
                 Canvas(
                     Modifier.size(side).clip(RoundedCornerShape(18.dp)).background(Color(Pal.CRIMSON))
-                        .clickable { sources.record() }
+                        .clickable(interactionSource = null, indication = null) { sources.record() }
                 ) { filmCamera(CREAM) }
                 Spacer(Modifier.height(11.dp))
                 // LOAD
                 Canvas(
                     Modifier.size(side).clip(RoundedCornerShape(18.dp)).background(Color(0xFFD3D5D1))
-                        .clickable { sources.pick() }
+                        .clickable(interactionSource = null, indication = null) { sources.pick() }
                 ) {
                     val r = size.minDimension * 0.41f
                     drawCircle(Color(0xFF4F95B8), r, center)
@@ -81,7 +82,7 @@ fun SampleScreen(state: AppState) {
             }
         }
         Row(Modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp, bottom = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Row(Modifier.clickable { state.showSample = false }.padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.clickable(interactionSource = null, indication = null) { state.showSample = false }.padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Canvas(Modifier.size(30.dp)) {
                     val k = size.width * 0.18f
                     drawLine(Color(Pal.MUSTARD), Offset(0f, 0f), Offset(size.width, size.height), k)
@@ -92,7 +93,7 @@ fun SampleScreen(state: AppState) {
             }
             Spacer(Modifier.width(14.dp))
             for (t in 0 until 4) {
-                Canvas(Modifier.weight(1f).height(38.dp).padding(horizontal = 3.dp).clickable { state.selectTrack(t) }) {
+                Canvas(Modifier.weight(1f).height(38.dp).padding(horizontal = 3.dp).clickable(interactionSource = null, indication = null) { state.selectTrack(t) }) {
                     state.version
                     drawRoundRect(if (state.track == t) Color(0xFFA9A8B8) else TR_OFF.copy(alpha = 0.5f), cornerRadius = CornerRadius(size.height * 0.12f))
                     drawLabel("${t + 1}", size.width / 2, size.height * 0.72f, size.height * 0.6f, CREAM, PaintAlign.CENTER)
@@ -139,10 +140,7 @@ private fun SampleGuide(state: AppState, onClose: () -> Unit) {
             horizontalAlignment = Alignment.End,
         ) {
             Tag("AUTO GENERATE\nTRACK AND VIDEO\n(ON / OFF)", Color(Pal.ORANGE), Modifier)
-            Canvas(Modifier.padding(end = 28.dp).size(26.dp, 24.dp)) {
-                val p = Path().apply { moveTo(size.width / 2, size.height); lineTo(size.width, 0f); lineTo(0f, 0f); close() }
-                drawPath(p, Color(Pal.ORANGE))
-            }
+            Box(Modifier.padding(end = 28.dp)) { Arrow(1, Color(Pal.ORANGE), periodMs = 650) }
         }
     }
 }
@@ -150,7 +148,7 @@ private fun SampleGuide(state: AppState, onClose: () -> Unit) {
 @Composable
 private fun AutoSwitch(state: AppState) {
     androidx.compose.foundation.layout.Column(
-        Modifier.clickable { state.toggleAutoGenerate() }.padding(4.dp),
+        Modifier.clickable(interactionSource = null, indication = null) { state.toggleAutoGenerate() }.padding(4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Label(if (state.autoGenerate) "AUTO" else "MAN", 13.sp, NAVY)

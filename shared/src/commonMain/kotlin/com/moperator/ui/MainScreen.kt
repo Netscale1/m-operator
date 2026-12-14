@@ -249,7 +249,7 @@ private fun SlidingLabel(pager: CardPager, names: List<String>, onClick: () -> U
 @Composable
 private fun PageLabel(text: String, width: Dp = 130.dp, onClick: () -> Unit) {
 
-    Canvas(Modifier.semantics { contentDescription = text }.clickable(onClick = onClick).size(width, 26.dp).padding(top = 0.dp)) {
+    Canvas(Modifier.semantics { contentDescription = text }.clickable(interactionSource = null, indication = null, onClick = onClick).size(width, 26.dp).padding(top = 0.dp)) {
         val cap = 9.5.dp.toPx()
         drawLabelBox(text, size.width / 2, size.height * 0.5f + cap / 2, cap, null, MUTED, squeeze = 0.66f)
     }
@@ -279,7 +279,7 @@ private fun TopBar(state: AppState, width: Dp, height: Dp) {
         val top = height - h
         fun position(x: Float, width: Float) = Modifier.offset(unit * x, top).size(unit * width, h)
         // EDIT tag: 75 x 37 dp, rounded left corners, a rounded arrow tip
-        Canvas(position(.03f, .17f).anchor(state, "edit").clickable { state.toggleEdit() }) {
+        Canvas(position(.03f, .17f).anchor(state, "edit").clickable(interactionSource = null, indication = null) { state.toggleEdit() }) {
             state.version
             val w = size.width; val h = size.height
             val p = Path().apply {
@@ -322,7 +322,7 @@ private fun TopBar(state: AppState, width: Dp, height: Dp) {
         Canvas(
             position(.35f, .083f).anchor(state, "play")
                 .semantics { contentDescription = if (state.playing) "STOP" else "PLAY" }
-                .clickable(role = Role.Button, onClick = state::togglePlay)
+                .clickable(interactionSource = null, indication = null, role = Role.Button, onClick = state::togglePlay)
                 .pointerInput(state) {
                     // Start or stop on contact. Consume the down before clickable sees it,
                     // keeping its keyboard and accessibility actions without a second toggle.
@@ -357,7 +357,7 @@ private fun TopBar(state: AppState, width: Dp, height: Dp) {
             }
         }
         // SAMPLE (green): film a new sample for the selected track; resting while FX is open
-        Canvas(position(.565f, .1125f).anchor(state, "sample").clickable { if (!state.fxPanel) state.openSample() }) {
+        Canvas(position(.565f, .1125f).anchor(state, "sample").clickable(interactionSource = null, indication = null) { if (!state.fxPanel) state.openSample() }) {
             state.version
             val w = size.width; val h = size.height
             drawRoundRect(UI_GREEN.copy(alpha = if (state.fxPanel) 0.3f else 1f), cornerRadius = CornerRadius(h * 0.1f))
@@ -383,7 +383,7 @@ private fun TopBar(state: AppState, width: Dp, height: Dp) {
             }
             drawPath(arrow, CREAM)
         }
-        Canvas(position(.71f, .133f).anchor(state, "guide").clickable { state.showGuide = true }) {
+        Canvas(position(.71f, .133f).anchor(state, "guide").clickable(interactionSource = null, indication = null) { state.showGuide = true }) {
             drawLabelBox("GUIDE", size.width / 2, size.height * 0.72f, size.height * 0.4f, size.width * 0.84f, NAVY)
         }
         // settings: a grey ring round a black cog with square notches
@@ -424,7 +424,7 @@ private fun LowerLabels(state: AppState, pager: CardPager) {
                         rotationZ = .5f * motion.angle * motion.focus
                         transformOrigin = TransformOrigin(modePivotX / size.width, .5f - cardWidth * (653f / 1200f) / size.height)
                     }.then(if (compact) Modifier.width(96.dp) else Modifier)
-                    .anchor(state, "mode").clickable { state.toggleMode() }.padding(vertical = 4.dp),
+                    .anchor(state, "mode").clickable(interactionSource = null, indication = null) { state.toggleMode() }.padding(vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Canvas(Modifier.size(11.dp)) {
@@ -457,7 +457,7 @@ private fun BottomBar(state: AppState) {
         for (t in 0 until 4) {
             Canvas(
                 position(.23f + t * .14f, .125f).anchor(state, "track$t")
-                    .clickable { state.selectTrack(t) }
+                    .clickable(interactionSource = null, indication = null) { state.selectTrack(t) }
             ) {
                 val sel = state.track == t && !state.fxPanel
                 val w = size.width
@@ -469,7 +469,7 @@ private fun BottomBar(state: AppState) {
         Canvas(
             position(.82f, .135f).anchor(state, "fx")
                 .semantics { contentDescription = "Open FX" }
-                .clickable(role = Role.Button, onClick = state::toggleFxPanel)
+                .clickable(interactionSource = null, indication = null, role = Role.Button, onClick = state::toggleFxPanel)
                 .pointerInput(state) {
                     // Route a second finger to FX immediately. A click on release would clear its pad.
                     awaitEachGesture {
@@ -557,7 +557,7 @@ private fun Overlays(state: AppState, upperPage: Int, lowerPage: Int, renderer: 
                         "drums / melodic" to "one slice per pad, or one slice played as a scale (LA TI DO RE / MI FA SO SI)",
                         "top panel" to "swipe or tap the side panels: video · pattern · mixer · tempo · slices",
                         "video" to "drag up / down on the picture to change the video filter",
-                        "pattern" to "tap to select, hold several to chain. COPY then tap a target. LINK, tap patterns in order, LINK again.",
+                        "pattern" to "tap to select, hold several to chain. COPY, tap destinations, then COPY to confirm. LINK, tap patterns in order, then play.",
                         "mixer" to "drag crayons for volume, tap numbers to mute",
                         "tempo" to "drag the metronome for bpm, the swing dial or box for swing, the key box for key",
                         "slice" to "select a sample on the keypad. Pinch to zoom; slide the waveform to pan. Tap the side panel to leave.",
@@ -585,7 +585,7 @@ private fun Dim(onDismiss: (() -> Unit)? = null, content: @Composable () -> Unit
         Modifier
             .fillMaxSize()
             .background(Color(0x88E9E5DC))
-            .then(if (onDismiss != null) Modifier.clickable(onClick = onDismiss) else Modifier.pressable({}, {})),
+            .then(if (onDismiss != null) Modifier.clickable(interactionSource = null, indication = null, onClick = onDismiss) else Modifier.pressable({}, {})),
         contentAlignment = Alignment.Center,
     ) { content() }
 }
@@ -607,7 +607,7 @@ private fun Sheet(content: @Composable () -> Unit) {
 private fun ExportScreen(state: AppState) {
     val navy = Color(0xFF20255E)
     Box(Modifier.fillMaxSize().background(navy).pointerInput(Unit) {}) {
-        Column(Modifier.align(Alignment.TopEnd).barsPadding().padding(top = 14.dp, end = 22.dp).clickable { state.abortExport() }.padding(6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(Modifier.align(Alignment.TopEnd).barsPadding().padding(top = 14.dp, end = 22.dp).clickable(interactionSource = null, indication = null) { state.abortExport() }.padding(6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Label("ABORT", 16.sp, CREAM, spacing = 0.sp, literal = true, plain = true)
             Box(Modifier.width(46.dp).height(3.dp).background(CREAM))
         }

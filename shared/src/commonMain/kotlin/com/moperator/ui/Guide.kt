@@ -1,5 +1,12 @@
 package com.moperator.ui
 
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -44,17 +51,39 @@ private fun Modifier.placeAt(x: Float, y: Float, ax: Float, ay: Float) = layout 
 internal class Tag(val key: String, val text: String, val color: Color, val fx: Float, val fy: Float, val ax: Float, val ay: Float, val dx: Float = 0f, val dy: Float = 0f, val arrow: Int = 0, val dark: Boolean = false)
 
 /** An arrow head, 0 up, 1 down, 2 left, 3 right, in [color]. */
+/** Move only the pointer, keeping the caption and its hit area stationary. */
 @Composable
-private fun Arrow(dir: Int, color: Color, big: Boolean = false) {
+private fun Modifier.guidePointer(dir: Int, periodMs: Int = 750): Modifier {
+    val transition = rememberInfiniteTransition()
+    val inset = transition.animateFloat(0f, 3.2f, infiniteRepeatable(
+        animation = tween(periodMs / 2, easing = FastOutSlowInEasing), repeatMode = RepeatMode.Reverse))
+    return graphicsLayer {
+        val px = (inset.value - 3.2f) * density
+        translationX = when (dir) { 2 -> px; 3 -> -px; else -> 0f }
+        translationY = when (dir) { 0 -> px; 1 -> -px; else -> 0f }
+    }
+}
+
+@Composable
+internal fun Arrow(dir: Int, color: Color, big: Boolean = false, periodMs: Int = if (color == Color(Pal.MUSTARD)) 650 else 750) {
     val w = if (dir < 2) (if (big) 30.dp else 26.dp) else (if (big) 26.dp else 22.dp)
     val h = if (dir < 2) (if (big) 28.dp else 26.dp) else (if (big) 30.dp else 26.dp)
-    androidx.compose.foundation.Canvas(Modifier.size(w, h)) {
+    androidx.compose.foundation.Canvas(Modifier.size(w, h).guidePointer(dir, periodMs)) {
+        // Extend the stem under the caption through the whole oscillation.
+        val reach = 4.dp.toPx()
+        val base = when (dir) {
+            0 -> center.copy(y = size.height + reach)
+            1 -> center.copy(y = -reach)
+            2 -> center.copy(x = size.width + reach)
+            else -> center.copy(x = -reach)
+        }
+        drawLine(color, center, base, 3.dp.toPx())
         val p = androidx.compose.ui.graphics.Path()
         when (dir) {
-            0 -> { p.moveTo(size.width / 2, 0f); p.lineTo(size.width, size.height); p.lineTo(0f, size.height) }
-            1 -> { p.moveTo(size.width / 2, size.height); p.lineTo(size.width, 0f); p.lineTo(0f, 0f) }
-            2 -> { p.moveTo(0f, size.height / 2); p.lineTo(size.width, 0f); p.lineTo(size.width, size.height) }
-            else -> { p.moveTo(size.width, size.height / 2); p.lineTo(0f, 0f); p.lineTo(0f, size.height) }
+            0 -> { p.moveTo(size.width / 2, 0f); p.lineTo(size.width, size.height * .76f); p.lineTo(0f, size.height * .76f) }
+            1 -> { p.moveTo(size.width / 2, size.height); p.lineTo(size.width, size.height * .24f); p.lineTo(0f, size.height * .24f) }
+            2 -> { p.moveTo(0f, size.height / 2); p.lineTo(size.width * .76f, 0f); p.lineTo(size.width * .76f, size.height) }
+            else -> { p.moveTo(size.width, size.height / 2); p.lineTo(size.width * .24f, 0f); p.lineTo(size.width * .24f, size.height) }
         }
         p.close()
         drawPath(p, color)
@@ -102,7 +131,7 @@ internal fun guideTags(state: AppState, upperPage: Int, lowerPage: Int): List<Ta
         state.fxPanel -> listOf(hint("lower", if (state.edit) "ADD EFFECT\nTO PLAY ON\nEACH STEP" else "HOLD TO\nAPPLY\nEFFECT",
             .23f, .1f, if (state.edit) Color(Pal.ORANGE) else yellow, 2, dark = !state.edit),
             hint("lower", "MORE TOOLS", .90f, .43f, INK, 3))
-        state.edit -> listOf(hint("lower", "EDIT SOUND\nTO PLAY ON\nEACH STEP", .23f, .1f, green, 2),
+        state.edit && upperPage != 4 -> listOf(hint("lower", "EDIT SOUND\nTO PLAY ON\nEACH STEP", .23f, .1f, green, 2),
             hint("lower", "SLIDE TO\nCHANGE\nSOUND", .60f, .53f, Color(Pal.BROWN), 4),
             hint("lower", "MORE TOOLS", .90f, .43f, INK, 3))
         else -> listOf(hint("lower", "TAP TO\nPLAY\nSAMPLE", .23f, .1f, yellow, 2, dark = true),
@@ -163,7 +192,7 @@ fun GuideOverlay(state: AppState, upperPage: Int, lowerPage: Int) {
                 androidx.compose.foundation.Canvas(Modifier.padding(start = 4.dp, bottom = 3.dp).size(20.dp, 18.dp)) { backArrow(NAVY) }
                 Label(
                     "TUTORIAL", 11.sp, CREAM,
-                    Modifier.clickable { state.showGuide = false; state.showHelp = true }.vertical().background(NAVY, RoundedCornerShape(topEnd = 3.dp, bottomEnd = 3.dp)).padding(horizontal = 6.dp, vertical = 10.dp),
+                    Modifier.clickable(interactionSource = null, indication = null) { state.showGuide = false; state.showHelp = true }.vertical().background(NAVY, RoundedCornerShape(topEnd = 3.dp, bottomEnd = 3.dp)).padding(horizontal = 6.dp, vertical = 10.dp),
                     weight = FontWeight.Medium,
                 )
             }
@@ -173,7 +202,7 @@ fun GuideOverlay(state: AppState, upperPage: Int, lowerPage: Int) {
                 androidx.compose.foundation.Canvas(Modifier.padding(start = 4.dp, bottom = 3.dp).size(20.dp, 18.dp)) { backArrow(Color(Pal.CRIMSON)) }
                 Label(
                     "YOUTUBE", 11.sp, CREAM,
-                    Modifier.clickable {
+                    Modifier.clickable(interactionSource = null, indication = null) {
                         uriHandler.openUri("https://www.youtube.com/watch?v=IT90jygfpdQ")
                     }.vertical().background(Color(Pal.CRIMSON), RoundedCornerShape(topEnd = 3.dp, bottomEnd = 3.dp)).padding(horizontal = 6.dp, vertical = 10.dp),
                     weight = FontWeight.Medium,
