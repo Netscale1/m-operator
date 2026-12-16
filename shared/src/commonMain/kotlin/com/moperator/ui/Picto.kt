@@ -173,9 +173,9 @@ object Picto {
                 c.drawCircle(X(x, s, 0.5f), Y(y, s, 0.5f), s * 0.245f, st(PALE, s * 0.009f))
                 c.drawCircle(X(x, s, 0.5f), Y(y, s, 0.5f), s * 0.09f, f(PALE))
             }
-            TARGET -> { // nine thin rings round a dot
-                for (i in 0 until 9) c.drawCircle(X(x, s, 0.5f), Y(y, s, 0.5f), s * (0.385f - 0.042f * i), st(tint, s * 0.027f))
-                c.drawCircle(X(x, s, 0.5f), Y(y, s, 0.5f), s * 0.035f, f(tint))
+            TARGET -> { // seven fine rings round a dot, open between the lines
+                for (i in 0 until 7) c.drawCircle(X(x, s, 0.5f), Y(y, s, 0.5f), s * (0.39f - 0.052f * i), st(tint, s * 0.014f))
+                c.drawCircle(X(x, s, 0.5f), Y(y, s, 0.5f), s * 0.045f, f(tint))
             }
             ZIGBALL -> { // a ball with a resistor's zigzag through it, the line carrying on to the cell's edges
                 st(IN_NAVY, s * 0.008f)
@@ -194,7 +194,7 @@ object Picto {
                 path.lineTo(X(x, s, 0.90f), Y(y, s, 0.5f))
                 c.drawPath(path, st(BLACK, s * 0.02f))
             }
-            DOTS -> for (i in 0 until 4) c.drawCircle(x + s * (0.17f + i * 0.21f), cy, s * (0.1f - i * 0.012f), f(tint))
+            DOTS -> for (i in 0 until 4) c.drawCircle(x + s * (0.165f + i * 0.2f), cy, s * (0.106f - i * 0.007f), f(tint)) // a close row, shrinking a little
             HAMMER -> { // a claw hammer on its side
                 fill.color = tint; fill.alpha = opacity(tint)
                 path.reset()
@@ -218,31 +218,32 @@ object Picto {
                 path.close()
                 c.drawPath(path, fill)
             }
-            NOTE -> {
-                c.drawOval(RectF(x + s * 0.24f, y + s * 0.6f, x + s * 0.5f, y + s * 0.82f), f(tint))
-                c.drawRect(x + s * 0.45f, y + s * 0.14f, x + s * 0.51f, y + s * 0.72f, f(tint))
+            NOTE -> { // an eighth note: a slanted head, a thin stem and a solid flag that swells and curls down
+                c.save(); c.rotate(-22f, X(x, s, 0.36f), Y(y, s, 0.74f))
+                c.drawOval(RectF(X(x, s, 0.235f), Y(y, s, 0.655f), X(x, s, 0.485f), Y(y, s, 0.825f)), f(tint))
+                c.restore()
+                c.drawRect(X(x, s, 0.443f), Y(y, s, 0.13f), X(x, s, 0.483f), Y(y, s, 0.71f), f(tint))
                 path.reset()
-                path.moveTo(x + s * 0.5f, y + s * 0.14f)
-                path.quadTo(x + s * 0.58f, y + s * 0.36f, x + s * 0.76f, y + s * 0.42f)
-                path.quadTo(x + s * 0.62f, y + s * 0.3f, x + s * 0.5f, y + s * 0.3f)
+                path.moveTo(X(x, s, 0.443f), Y(y, s, 0.13f))
+                path.lineTo(X(x, s, 0.483f), Y(y, s, 0.13f))
+                path.cubicTo(X(x, s, 0.51f), Y(y, s, 0.25f), X(x, s, 0.73f), Y(y, s, 0.29f), X(x, s, 0.675f), Y(y, s, 0.57f))
+                path.cubicTo(X(x, s, 0.67f), Y(y, s, 0.45f), X(x, s, 0.59f), Y(y, s, 0.40f), X(x, s, 0.483f), Y(y, s, 0.40f))
                 path.close()
-                c.drawPath(path, f(tint))
+                c.drawPath(path, fill)
             }
-            BUBBLE -> { // a speech bubble: a plump rounded blob with a thin tail dripping from its lower left
+            BUBBLE -> { // a speech bubble: a round, full blob whose underside flows into a thin dripping tail
                 fill.color = tint; fill.alpha = opacity(tint)
                 path.reset()
-                path.moveTo(X(x, s, 0.25f), Y(y, s, 0.12f))
-                path.cubicTo(X(x, s, 0.40f), Y(y, s, 0.075f), X(x, s, 0.62f), Y(y, s, 0.085f), X(x, s, 0.78f), Y(y, s, 0.14f))
-                path.cubicTo(X(x, s, 0.88f), Y(y, s, 0.19f), X(x, s, 0.915f), Y(y, s, 0.36f), X(x, s, 0.885f), Y(y, s, 0.52f))
-                path.cubicTo(X(x, s, 0.86f), Y(y, s, 0.65f), X(x, s, 0.78f), Y(y, s, 0.69f), X(x, s, 0.62f), Y(y, s, 0.70f))
-                path.lineTo(X(x, s, 0.46f), Y(y, s, 0.705f))
-                path.cubicTo(X(x, s, 0.40f), Y(y, s, 0.71f), X(x, s, 0.385f), Y(y, s, 0.735f), X(x, s, 0.378f), Y(y, s, 0.77f))
-                path.lineTo(X(x, s, 0.372f), Y(y, s, 0.92f))
-                path.lineTo(X(x, s, 0.352f), Y(y, s, 0.92f))
-                path.lineTo(X(x, s, 0.345f), Y(y, s, 0.78f))
-                path.cubicTo(X(x, s, 0.335f), Y(y, s, 0.71f), X(x, s, 0.31f), Y(y, s, 0.69f), X(x, s, 0.25f), Y(y, s, 0.66f))
-                path.cubicTo(X(x, s, 0.12f), Y(y, s, 0.60f), X(x, s, 0.09f), Y(y, s, 0.50f), X(x, s, 0.095f), Y(y, s, 0.36f))
-                path.cubicTo(X(x, s, 0.10f), Y(y, s, 0.22f), X(x, s, 0.16f), Y(y, s, 0.16f), X(x, s, 0.25f), Y(y, s, 0.12f))
+                path.moveTo(X(x, s, 0.50f), Y(y, s, 0.085f))
+                path.cubicTo(X(x, s, 0.73f), Y(y, s, 0.085f), X(x, s, 0.905f), Y(y, s, 0.17f), X(x, s, 0.905f), Y(y, s, 0.375f))
+                path.cubicTo(X(x, s, 0.905f), Y(y, s, 0.575f), X(x, s, 0.76f), Y(y, s, 0.665f), X(x, s, 0.565f), Y(y, s, 0.675f))
+                path.cubicTo(X(x, s, 0.465f), Y(y, s, 0.68f), X(x, s, 0.405f), Y(y, s, 0.70f), X(x, s, 0.388f), Y(y, s, 0.765f))
+                path.lineTo(X(x, s, 0.376f), Y(y, s, 0.93f))
+                path.lineTo(X(x, s, 0.358f), Y(y, s, 0.93f))
+                path.lineTo(X(x, s, 0.350f), Y(y, s, 0.77f))
+                path.cubicTo(X(x, s, 0.343f), Y(y, s, 0.71f), X(x, s, 0.305f), Y(y, s, 0.685f), X(x, s, 0.255f), Y(y, s, 0.665f))
+                path.cubicTo(X(x, s, 0.14f), Y(y, s, 0.62f), X(x, s, 0.095f), Y(y, s, 0.52f), X(x, s, 0.095f), Y(y, s, 0.38f))
+                path.cubicTo(X(x, s, 0.095f), Y(y, s, 0.18f), X(x, s, 0.28f), Y(y, s, 0.085f), X(x, s, 0.50f), Y(y, s, 0.085f))
                 path.close()
                 c.drawPath(path, fill)
             }
@@ -374,16 +375,20 @@ object Picto {
                 for (i in 1 until 5) c.drawLine(x + s * (0.12f + i * 0.152f), y + s * 0.2f, x + s * (0.12f + i * 0.152f), y + s * 0.8f, st(tint, s * 0.02f))
                 for (i in intArrayOf(1, 2, 4)) c.drawRect(x + s * (0.12f + i * 0.152f - 0.04f), y + s * 0.2f, x + s * (0.12f + i * 0.152f + 0.04f), y + s * 0.52f, f(tint))
             }
-            PERSON -> {
-                c.drawCircle(cx, y + s * 0.2f, s * 0.08f, f(tint))
-                rect.set(cx - s * 0.1f, y + s * 0.31f, cx + s * 0.1f, y + s * 0.62f)
-                c.drawRoundRect(rect, s * 0.04f, s * 0.04f, f(tint))
-                c.drawRect(cx - s * 0.09f, y + s * 0.6f, cx - s * 0.015f, y + s * 0.9f, f(tint))
-                c.drawRect(cx + s * 0.015f, y + s * 0.6f, cx + s * 0.09f, y + s * 0.9f, f(tint))
+            PERSON -> { // a standing figure: a small head on a neck, square shoulders, arms by the sides, two legs
+                c.drawCircle(cx, y + s * 0.165f, s * 0.062f, f(tint))
+                c.drawRect(cx - s * 0.024f, y + s * 0.2f, cx + s * 0.024f, y + s * 0.29f, fill)
+                rect.set(cx - s * 0.125f, y + s * 0.27f, cx + s * 0.125f, y + s * 0.62f)
+                c.drawRoundRect(rect, s * 0.035f, s * 0.035f, fill)
+                c.drawRect(cx - s * 0.098f, y + s * 0.6f, cx - s * 0.012f, y + s * 0.94f, fill)
+                c.drawRect(cx + s * 0.012f, y + s * 0.6f, cx + s * 0.098f, y + s * 0.94f, fill)
+                st(PALE, s * 0.012f); stroke.strokeCap = PaintCap.BUTT
+                for (side in intArrayOf(-1, 1)) c.drawLine(cx + side * s * 0.072f, y + s * 0.36f, cx + side * s * 0.072f, y + s * 0.62f, stroke)
+                stroke.strokeCap = PaintCap.ROUND
             }
             BUTTON -> {
                 c.drawCircle(X(x, s, 0.5f), Y(y, s, 0.5f), s * 0.398f, f(tint))
-                for (hx in floatArrayOf(0.405f, 0.595f)) for (hy in floatArrayOf(0.41f, 0.59f)) c.drawCircle(X(x, s, hx), Y(y, s, hy), s * 0.036f, f(PALE))
+                for (hx in floatArrayOf(0.395f, 0.605f)) for (hy in floatArrayOf(0.395f, 0.605f)) c.drawCircle(X(x, s, hx), Y(y, s, hy), s * 0.044f, f(PALE))
             }
             BASSHEAD -> {
                 fill.color = tint; fill.alpha = opacity(tint)
@@ -404,11 +409,13 @@ object Picto {
                 path.lineTo(X(x, s, 0.095f), Y(y, s, 0.595f))
                 path.close()
                 c.drawPath(path, fill)
-                // four tuning pegs along the top edge
-                val pegs = arrayOf(floatArrayOf(0.395f, 0.285f, 0.43f, 0.09f), floatArrayOf(0.525f, 0.315f, 0.44f, 0.06f), floatArrayOf(0.685f, 0.335f, 0.47f, 0.09f), floatArrayOf(0.825f, 0.365f, 0.50f, 0.09f))
+                // four tuning keys along the top edge: thin posts, each with a tilted oval key
+                val pegs = arrayOf(floatArrayOf(0.395f, 0.27f, 0.43f, 0.115f), floatArrayOf(0.525f, 0.295f, 0.44f, 0.085f), floatArrayOf(0.685f, 0.32f, 0.47f, 0.115f), floatArrayOf(0.825f, 0.345f, 0.50f, 0.115f))
                 for (pg in pegs) {
-                    c.drawRect(X(x, s, pg[0] - 0.022f), Y(y, s, pg[1] + 0.03f), X(x, s, pg[0] + 0.022f), Y(y, s, pg[2]), fill)
-                    c.drawOval(RectF(X(x, s, pg[0] - pg[3] / 2), Y(y, s, pg[1]), X(x, s, pg[0] + pg[3] / 2), Y(y, s, pg[1] + 0.075f)), fill)
+                    c.drawRect(X(x, s, pg[0] - 0.016f), Y(y, s, pg[1] + 0.03f), X(x, s, pg[0] + 0.016f), Y(y, s, pg[2]), fill)
+                    c.save(); c.rotate(-28f, X(x, s, pg[0]), Y(y, s, pg[1] + 0.04f))
+                    c.drawOval(RectF(X(x, s, pg[0] - pg[3] / 2), Y(y, s, pg[1]), X(x, s, pg[0] + pg[3] / 2), Y(y, s, pg[1] + 0.08f)), fill)
+                    c.restore()
                 }
             }
             HAND -> {
@@ -442,7 +449,7 @@ object Picto {
             PLUNGER -> {
                 fill.color = tint; fill.alpha = opacity(tint)
                 rect.set(X(x, s, 0.405f), Y(y, s, 0.143f), X(x, s, 0.607f), Y(y, s, 0.333f)); c.drawRoundRect(rect, s * 0.028f, s * 0.028f, fill)
-                c.drawRect(X(x, s, 0.495f), Y(y, s, 0.32f), X(x, s, 0.548f), Y(y, s, 0.94f), fill)
+                c.drawRect(X(x, s, 0.49f), Y(y, s, 0.32f), X(x, s, 0.522f), Y(y, s, 0.94f), fill)
             }
             TRDISC, PNP_DISC -> {
                 st(IN_NAVY, s * 0.008f)
@@ -472,7 +479,7 @@ object Picto {
                 stroke.strokeCap = PaintCap.ROUND
             }
             HORN -> {
-                st(tint, s * 0.056f); stroke.strokeCap = PaintCap.BUTT
+                st(tint, s * 0.044f); stroke.strokeCap = PaintCap.BUTT
                 c.drawCircle(X(x, s, 0.43f), Y(y, s, 0.56f), s * 0.2f, stroke)
                 stroke.strokeCap = PaintCap.ROUND
                 fill.color = tint; fill.alpha = opacity(tint)
@@ -518,8 +525,8 @@ object Picto {
                 f(tint)
                 for (i in 0 until 3) {
                     val lx = X(x, s, 0.41f + i * 0.09f)
-                    c.drawRect(lx - s * 0.022f, Y(y, s, 0.54f), lx + s * 0.022f, Y(y, s, 0.62f), fill)
-                    c.drawRect(lx - s * 0.011f, Y(y, s, 0.6f), lx + s * 0.011f, Y(y, s, 0.9f), fill)
+                    c.drawRect(lx - s * 0.022f, Y(y, s, 0.54f), lx + s * 0.022f, Y(y, s, 0.64f), fill)
+                    c.drawRect(lx - s * 0.008f, Y(y, s, 0.62f), lx + s * 0.008f, Y(y, s, 0.92f), fill)
                 }
             }
             SCRATCH_DISC -> {
@@ -534,25 +541,27 @@ object Picto {
                 for (i in 0..2) c.drawLine(x + s * (.27f + i * .055f), y + s * .74f,
                     x + s * (.40f + i * .055f), y + s * .59f, st(PALE, s * .045f))
             }
-            MOTORBIKE -> {
+            MOTORBIKE -> { // a step-through moped: a painted body over two black tyres, a black seat
                 val checkpoint = if (layer == 2) c.saveLayer(x, y, x + s, y + s, null) else -1
-                for (wx in floatArrayOf(.23f, .77f)) {
-                    c.drawCircle(x + s * wx, y + s * .71f, s * .15f, st(BLACK, s * .05f))
-                    c.drawCircle(x + s * wx, y + s * .71f, s * .04f, f(PALE))
+                for (wx in floatArrayOf(.22f, .78f)) {
+                    c.drawCircle(X(x, s, wx), Y(y, s, .7f), s * .135f, f(BLACK))
+                    c.drawCircle(X(x, s, wx), Y(y, s, .7f), s * .072f, f(PALE))
+                    c.drawCircle(X(x, s, wx), Y(y, s, .7f), s * .028f, f(BLACK))
                 }
+                st(BLACK, s * .03f); stroke.strokeCap = PaintCap.ROUND
+                c.drawLine(X(x, s, .78f), Y(y, s, .7f), X(x, s, .70f), Y(y, s, .33f), stroke)
+                c.drawLine(X(x, s, .63f), Y(y, s, .30f), X(x, s, .74f), Y(y, s, .315f), stroke)
                 path.reset()
-                path.moveTo(x + s * .23f, y + s * .71f)
-                path.lineTo(x + s * .44f, y + s * .48f)
-                path.lineTo(x + s * .57f, y + s * .71f)
-                path.close()
-                c.drawPath(path, st(BLACK, s * .035f))
-                c.drawLine(x + s * .57f, y + s * .71f, x + s * .69f, y + s * .39f, stroke)
-                c.drawLine(x + s * .65f, y + s * .29f, x + s * .77f, y + s * .71f, stroke)
-                c.drawLine(x + s * .58f, y + s * .27f, x + s * .66f, y + s * .29f, stroke)
-                c.drawOval(RectF(x + s * .35f, y + s * .38f, x + s * .65f, y + s * .56f),
-                    if (layer == 2) Paint(true).apply { blend = Blend.DST_OUT } else f(tint))
-                c.drawRoundRect(RectF(x + s * .13f, y + s * .38f, x + s * .41f, y + s * .46f), s * .025f, s * .025f, f(BLACK))
-                c.drawLine(x + s * .38f, y + s * .77f, x + s * .62f, y + s * .77f, st(BLACK, s * .035f))
+                path.moveTo(X(x, s, .10f), Y(y, s, .50f)); path.lineTo(X(x, s, .47f), Y(y, s, .50f))
+                path.quadTo(X(x, s, .505f), Y(y, s, .50f), X(x, s, .512f), Y(y, s, .55f)); path.lineTo(X(x, s, .52f), Y(y, s, .595f))
+                path.lineTo(X(x, s, .60f), Y(y, s, .595f)); path.lineTo(X(x, s, .685f), Y(y, s, .39f)); path.lineTo(X(x, s, .755f), Y(y, s, .39f))
+                path.lineTo(X(x, s, .685f), Y(y, s, .615f)); path.quadTo(X(x, s, .665f), Y(y, s, .67f), X(x, s, .60f), Y(y, s, .67f))
+                path.lineTo(X(x, s, .40f), Y(y, s, .67f)); path.quadTo(X(x, s, .33f), Y(y, s, .665f), X(x, s, .30f), Y(y, s, .60f))
+                path.lineTo(X(x, s, .12f), Y(y, s, .58f)); path.close()
+                val body = if (layer == 2) Paint(true).apply { blend = Blend.DST_OUT } else f(tint)
+                c.drawPath(path, body)
+                c.drawCircle(X(x, s, .765f), Y(y, s, .41f), s * .035f, body)
+                rect.set(X(x, s, .12f), Y(y, s, .425f), X(x, s, .43f), Y(y, s, .49f)); c.drawRoundRect(rect, s * .03f, s * .03f, f(BLACK))
                 if (checkpoint >= 0) c.restoreToCount(checkpoint)
             }
             CHOIR -> for (i in 0..2) draw(c, PERSON * 16 + code % 16,
@@ -561,14 +570,16 @@ object Picto {
                 c.drawOval(RectF(x + s * .34f, y + s * .1f, x + s * .66f, y + s * .56f), f(tint))
                 c.drawRoundRect(RectF(x + s * .445f, y + s * .46f, x + s * .555f, y + s * .9f), s * .05f, s * .05f, fill)
             }
-            TAMBOURINE -> {
-                c.drawOval(RectF(x + s * .21f, y + s * .13f, x + s * .8f, y + s * .87f), st(tint, s * .075f))
-                for (i in 0..5) {
-                    val angle = i * PI / 3
-                    val xx = cx + cos(angle).toFloat() * s * .28f
-                    val yy = cy + sin(angle).toFloat() * s * .34f
-                    c.drawOval(RectF(xx - s * .07f, yy - s * .04f, xx + s * .07f, yy + s * .04f), f(PALE))
-                    c.drawLine(xx - s * .05f, yy, xx + s * .05f, yy, st(BLACK, s * .012f))
+            TAMBOURINE -> { // a half-moon tambourine: a curved frame closed by a straight grip, round jingles on the curve
+                rect.set(X(x, s, .2f), Y(y, s, .13f), X(x, s, 1.12f), Y(y, s, .87f))
+                path.reset(); path.arcTo(rect, 270f, -180f, true); path.close()
+                c.drawPath(path, st(tint, s * .04f))
+                for (deg in floatArrayOf(118f, 149f, 180f, 211f, 242f)) {
+                    val a = deg * PI.toFloat() / 180f
+                    val jx = X(x, s, .66f) + cos(a) * s * .46f
+                    val jy = Y(y, s, .5f) + sin(a) * s * .37f
+                    c.drawCircle(jx, jy, s * .064f, f(tint))
+                    c.drawLine(jx - s * .042f, jy, jx + s * .042f, jy, st(PALE, s * .011f))
                 }
             }
             TRAFFIC -> {
@@ -591,10 +602,10 @@ object Picto {
                 c.drawRoundRect(RectF(x + s * .3f, y + s * .44f, x + s * .57f, y + s * .71f), s * .1f, s * .1f, stroke)
                 for (i in 0..2) c.drawLine(x + s * (.34f + i * .085f), y + s * .28f,
                     x + s * (.34f + i * .085f), y + s * .52f, st(tint, s * .035f))
-                path.reset(); path.moveTo(x + s * .62f, y + s * .4f)
-                path.quadTo(x + s * .8f, y + s * .36f, x + s * .86f, y + s * .19f)
-                path.lineTo(x + s * .86f, y + s * .68f)
-                path.quadTo(x + s * .8f, y + s * .51f, x + s * .62f, y + s * .48f)
+                path.reset(); path.moveTo(x + s * .6f, y + s * .4f)
+                path.quadTo(x + s * .8f, y + s * .35f, x + s * .885f, y + s * .1f)
+                path.lineTo(x + s * .885f, y + s * .78f)
+                path.quadTo(x + s * .8f, y + s * .53f, x + s * .6f, y + s * .48f)
                 path.close(); c.drawPath(path, f(tint))
             }
             SAW -> {
