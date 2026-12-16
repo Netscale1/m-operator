@@ -58,7 +58,7 @@ internal class AutoPatterns(private val random: Random = PhraseRandom()) {
     private val drumRoles = listOf(
         Role.HAT to listOf(SoundKind.HIHAT, SoundKind.CYMBAL, SoundKind.SHAKER, SoundKind.TAMBOURINE, SoundKind.VEHICLE, SoundKind.BEEP, SoundKind.SAW),
         Role.PERCUSSION to listOf(SoundKind.PERCUSSION, SoundKind.EXPLOSION, SoundKind.CLAP, SoundKind.TOM, SoundKind.ANIMAL, SoundKind.PING),
-        Role.SNARE to listOf(SoundKind.POP, SoundKind.SNARE, SoundKind.BUZZ, SoundKind.UNKNOWN),
+        Role.SNARE to listOf(SoundKind.POP, SoundKind.SNARE, SoundKind.BUZZ, SoundKind.SWITCH, SoundKind.UNKNOWN),
         Role.KICK to listOf(SoundKind.TRAFFIC, SoundKind.HAMMER, SoundKind.KICK),
     )
 
