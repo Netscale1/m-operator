@@ -418,22 +418,34 @@ object Picto {
                     c.restore()
                 }
             }
-            HAND -> {
+            HAND -> { // an open hand drawn as one smooth outline: tapering fingers fanned out, rounded valleys, the thumb to the right, the wrist leaning to the lower left
                 fill.color = tint; fill.alpha = opacity(tint)
                 path.reset()
-                val pts = arrayOf(0.215f to 0.47f, 0.255f to 0.40f, 0.36f to 0.39f, 0.46f to 0.39f, 0.575f to 0.40f, 0.625f to 0.47f, 0.64f to 0.56f, 0.625f to 0.63f, 0.585f to 0.71f, 0.53f to 0.80f, 0.46f to 0.90f, 0.165f to 0.90f, 0.25f to 0.76f, 0.26f to 0.62f, 0.235f to 0.52f)
-                pts.forEachIndexed { i, p -> if (i == 0) path.moveTo(X(x, s, p.first), Y(y, s, p.second)) else path.lineTo(X(x, s, p.first), Y(y, s, p.second)) }
-                path.close()
-                c.drawPath(path, fill)
-                st(tint, s * 0.072f); stroke.strokeCap = PaintCap.ROUND
-                c.drawLine(X(x, s, 0.23f), Y(y, s, 0.47f), X(x, s, 0.115f), Y(y, s, 0.34f), stroke)     // little finger
-                c.drawLine(X(x, s, 0.29f), Y(y, s, 0.43f), X(x, s, 0.305f), Y(y, s, 0.17f), stroke)     // ring finger
-                stroke.strokeWidth = s * 0.078f
-                c.drawLine(X(x, s, 0.465f), Y(y, s, 0.43f), X(x, s, 0.495f), Y(y, s, 0.135f), stroke)   // middle finger
-                stroke.strokeWidth = s * 0.072f
-                c.drawLine(X(x, s, 0.585f, ), Y(y, s, 0.44f), X(x, s, 0.72f), Y(y, s, 0.26f), stroke)   // index finger
-                stroke.strokeWidth = s * 0.07f
-                c.drawLine(X(x, s, 0.60f), Y(y, s, 0.63f), X(x, s, 0.835f), Y(y, s, 0.535f), stroke)    // thumb
+                path.moveTo(X(x, s, 0.175f), Y(y, s, 0.930f))
+                path.lineTo(X(x, s, 0.300f), Y(y, s, 0.765f))
+                path.quadTo(X(x, s, 0.245f), Y(y, s, 0.650f), X(x, s, 0.239f), Y(y, s, 0.552f))
+                path.lineTo(X(x, s, 0.112f), Y(y, s, 0.415f))
+                rect.set(X(x, s, 0.099f), Y(y, s, 0.344f), X(x, s, 0.181f), Y(y, s, 0.426f)); path.arcTo(rect, 133.2f, 180.0f, false)
+                path.lineTo(X(x, s, 0.301f), Y(y, s, 0.464f))
+                path.quadTo(X(x, s, 0.301f), Y(y, s, 0.513f), X(x, s, 0.302f), Y(y, s, 0.441f))
+                path.lineTo(X(x, s, 0.252f), Y(y, s, 0.212f))
+                rect.set(X(x, s, 0.250f), Y(y, s, 0.155f), X(x, s, 0.340f), Y(y, s, 0.245f)); path.arcTo(rect, 164.6f, 180.0f, false)
+                path.lineTo(X(x, s, 0.413f), Y(y, s, 0.411f))
+                path.quadTo(X(x, s, 0.419f), Y(y, s, 0.469f), X(x, s, 0.425f), Y(y, s, 0.407f))
+                path.lineTo(X(x, s, 0.448f), Y(y, s, 0.158f))
+                rect.set(X(x, s, 0.448f), Y(y, s, 0.113f), X(x, s, 0.542f), Y(y, s, 0.207f)); path.arcTo(rect, -177.3f, 180.0f, false)
+                path.lineTo(X(x, s, 0.542f), Y(y, s, 0.412f))
+                path.quadTo(X(x, s, 0.549f), Y(y, s, 0.480f), X(x, s, 0.555f), Y(y, s, 0.427f))
+                path.lineTo(X(x, s, 0.667f), Y(y, s, 0.253f))
+                rect.set(X(x, s, 0.661f), Y(y, s, 0.231f), X(x, s, 0.749f), Y(y, s, 0.319f)); path.arcTo(rect, -150.5f, 180.0f, false)
+                path.lineTo(X(x, s, 0.650f), Y(y, s, 0.487f))
+                path.quadTo(X(x, s, 0.625f), Y(y, s, 0.600f), X(x, s, 0.643f), Y(y, s, 0.624f))
+                path.lineTo(X(x, s, 0.797f), Y(y, s, 0.540f))
+                rect.set(X(x, s, 0.778f), Y(y, s, 0.533f), X(x, s, 0.862f), Y(y, s, 0.617f)); path.arcTo(rect, -123.4f, 180.0f, false)
+                path.lineTo(X(x, s, 0.721f), Y(y, s, 0.706f))
+                path.cubicTo(X(x, s, 0.621f), Y(y, s, 0.772f), X(x, s, 0.520f), Y(y, s, 0.800f), X(x, s, 0.500f), Y(y, s, 0.930f))
+                path.lineTo(X(x, s, 0.175f), Y(y, s, 0.930f))
+                path.close(); c.drawPath(path, fill)
             }
             TNT -> {
                 fill.color = tint; fill.alpha = opacity(tint)
