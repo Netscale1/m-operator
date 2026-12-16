@@ -23,19 +23,125 @@ class SoundEventsTest : Instrumentation() {
         })
     }
 
+    private fun verifyModeSelection() {
+        fun pad(kind: SoundKind, pitched: Boolean) =
+            Slice(0, SR, kind.category, if (pitched) 60f else Float.NaN).apply { sound = kind }
+        fun melodic(vararg pads: Slice) =
+            Clip("kit", "kit", FloatArray(0), emptyList(), 30f, pads.toList()).mostlyMelodic
+
+        val hit = pad(SoundKind.INSTRUMENT, false)
+        val note = pad(SoundKind.INSTRUMENT, true)
+        val drum = pad(SoundKind.SNARE, true)
+        check(melodic(hit, note, drum))
+        check(hit.sound == SoundKind.INSTRUMENT && !hit.pitched)
+        check(melodic(note, hit))
+        check(!melodic(note, drum))
+        val collapsed = pad(SoundKind.SINGING, true).apply { end = start }
+        check(!melodic(note, drum, collapsed))
+        check(melodic(note, pad(SoundKind.KICK, false).apply { end = start }))
+        check(!melodic(collapsed))
+        check(melodic(note, note, drum))
+        check(melodic(pad(SoundKind.HORN, false), note, drum))
+        check(melodic(Slice(0, SR, Category.TONE, 60f)))
+    }
+
     private fun verify(): String {
+        verifyModeSelection()
         val assets = targetContext.assets
         val names = assets.open("sound-events-labels.txt").bufferedReader().use { it.readLines() }
         check(names.size == 521)
         val type = Class.forName("com.moperator.media.SoundRules")
         val rules = type.getConstructor(List::class.java).newInstance(names)
+        val ranked = type.getMethod("ranked", FloatArray::class.java)
+        val arrange = type.getMethod("arrangementHint", FloatArray::class.java, SoundKind::class.java)
+        fun hint(expected: SoundKind, vararg entries: Pair<String, Float>) {
+            val x = FloatArray(names.size)
+            for ((label, score) in entries) x[names.indexOf(label)] = score
+            val original = x.copyOf()
+            val pad = ranked.invoke(rules, x) as SoundKind
+            check(arrange.invoke(rules, x, pad) == expected)
+            check(original.contentEquals(x) && ranked.invoke(rules, x) == pad)
+        }
+        hint(SoundKind.INSTRUMENT, "Drum machine" to .6f, "Musical instrument" to .4f)
+        hint(SoundKind.SNARE, "Drum kit" to .6f, "Musical instrument" to .4f, "Snare drum" to .2f)
+        hint(SoundKind.KICK, "Drum" to .6f, "Musical instrument" to .4f, "Bass drum" to .05f)
+        hint(SoundKind.INSTRUMENT, "Drum" to .6f, "Musical instrument" to .4f, "Bass drum" to .049f)
+        hint(SoundKind.PERCUSSION, "Drum" to .6f, "Musical instrument" to .049f)
+        hint(SoundKind.PERCUSSION, "Music" to .8f, "Drum kit" to .6f, "Musical instrument" to .4f)
+        fun event(expected: SoundKind, vararg entries: Pair<String, Float>) {
+            val scores = FloatArray(names.size)
+            for ((name, value) in entries) scores[names.indexOf(name)] = value
+            val original = scores.copyOf()
+            check(ranked.invoke(rules, scores) == expected) { "Unexpected ranked family for ${entries.toList()}" }
+            check(original.contentEquals(scores))
+        }
+        event(SoundKind.UNKNOWN)
+        event(SoundKind.UNKNOWN, "Noise" to .8f, "Hammer" to .049f)
+        event(SoundKind.HAMMER, "Noise" to .8f, "Hammer" to .05f)
+        event(SoundKind.INSTRUMENT, "Music" to .9f)
+        event(SoundKind.SPEECH, "Music" to .9f, "Speech" to .3f, "Piano" to .25f)
+        event(SoundKind.INSTRUMENT, "Music" to .9f, "Speech" to .25f, "Piano" to .3f)
+        event(SoundKind.SPEECH, "Music" to .9f, "Speech" to .3f, "Piano" to .3f)
+        event(SoundKind.INSTRUMENT, "Music" to .9f, "Noise" to .6f, "Silence" to .5f,
+            "Sampler" to .4f, "Synthesizer" to .3f, "Speech" to .2f)
+        event(SoundKind.PERCUSSION, "Music" to .9f, "Drum" to .5f, "Rimshot" to .02f)
+        event(SoundKind.SNARE, "Music" to .9f, "Drum" to .5f, "Rimshot" to .03f)
+        event(SoundKind.KICK, "Drum" to .8f, "Bass drum" to .3f,
+            "Snare drum" to .15f, "Rimshot" to .14f, "Cymbal" to .1f, "Hi-hat" to .09f)
+        event(SoundKind.SNARE, "Percussion" to .75f, "Bass drum" to .1f, "Rimshot" to .2f)
+        event(SoundKind.PERCUSSION, "Drum" to .8f, "Bass drum" to .25f,
+            "Snare drum" to .125f, "Clapping" to .125f)
+        event(SoundKind.PERCUSSION, "Drum" to .8f, "Bass drum" to .049f)
+        event(SoundKind.KICK, "Drum" to .8f, "Bass drum" to .05f)
+        event(SoundKind.KICK, "Music" to .9f, "Drum machine" to .8f,
+            "Drum" to .1f, "Bass drum" to .01f, "Snare drum" to .002f)
+        event(SoundKind.SNARE, "Music" to .9f, "Drum kit" to .7f,
+            "Drum" to .1f, "Snare drum" to .006f, "Rimshot" to .005f)
+        event(SoundKind.PERCUSSION, "Music" to .9f, "Drum machine" to .8f, "Bass drum" to .01f)
+        event(SoundKind.PERCUSSION, "Music" to .9f, "Drum machine" to .8f,
+            "Drum" to .2f, "Bass drum" to .009f)
+        event(SoundKind.PERCUSSION, "Music" to .9f, "Drum machine" to .8f,
+            "Drum" to .1f, "Bass drum" to .01f, "Snare drum" to .01f)
+        event(SoundKind.KICK, "Music" to .9f, "Drum kit" to .6f, "Bass drum" to .3f)
+        event(SoundKind.HIHAT, "Music" to .9f, "Hi-hat" to .45f, "Cymbal" to .4f)
+        event(SoundKind.HIHAT, "Music" to .9f, "Hi-hat" to .4f, "Cymbal" to .45f)
+        event(SoundKind.CYMBAL, "Music" to .9f, "Hi-hat" to .1f, "Cymbal" to .45f)
+        event(SoundKind.CYMBAL, "Hi-hat" to .3f, "Cymbal" to .5f)
+        event(SoundKind.HIHAT, "Hi-hat" to .3f, "Cymbal" to .5f, "Percussion" to .25f)
+        event(SoundKind.CLAP, "Music" to .9f, "Clapping" to .4f)
+        check(runCatching { ranked.invoke(rules, FloatArray(520)) }.isFailure)
+        check(runCatching { ranked.invoke(rules, FloatArray(521) { Float.NaN }) }.isFailure)
         val classify = type.getMethod("classify", FloatArray::class.java)
         fun kind(scores: FloatArray) = classify.invoke(rules, scores) as SoundKind
-        fun expect(expected: SoundKind, vararg values: Pair<String, Float>) {
+        val refine = type.getMethod("refineMusic", SoundKind::class.java, FloatArray::class.java)
+        fun checkRole(primary: SoundKind, context: SoundKind, values: Array<out Pair<String, Float>>) {
             val scores = FloatArray(names.size)
             for ((label, value) in values) scores[names.indexOf(label)] = value
-            check(kind(scores) == expected) { "Unexpected mapping for ${values.toList()}" }
+            val detected = kind(scores)
+            check(detected == primary) { "Unexpected mapping for ${values.toList()}" }
+            check(refine.invoke(rules, detected, scores) == context) { "Unexpected context for ${values.toList()}" }
         }
+        fun expect(expected: SoundKind, vararg values: Pair<String, Float>) =
+            checkRole(expected, expected, values)
+        fun music(primary: SoundKind, context: SoundKind, vararg values: Pair<String, Float>) =
+            checkRole(primary, context, arrayOf("Music" to .9f, *values))
+
+        music(SoundKind.INSTRUMENT, SoundKind.CYMBAL, "Cymbal" to .1f)
+        music(SoundKind.INSTRUMENT, SoundKind.HIHAT, "Hi-hat" to .1f)
+        music(SoundKind.INSTRUMENT, SoundKind.KICK, "Drum kit" to .15f, "Bass drum" to .06f)
+        music(SoundKind.PERCUSSION, SoundKind.SNARE, "Drum" to .38f, "Snare drum" to .13f, "Rimshot" to .09f)
+        music(SoundKind.PERCUSSION, SoundKind.HIHAT, "Percussion" to .3f, "Cymbal" to .08f, "Hi-hat" to .12f)
+        music(SoundKind.PERCUSSION, SoundKind.CYMBAL, "Percussion" to .3f, "Cymbal" to .12f, "Hi-hat" to .08f)
+        // Conflicting families, ties and weak parents retain the first decision.
+        expect(SoundKind.PERCUSSION, "Music" to .9f, "Drum" to .3f, "Cymbal" to .08f, "Hi-hat" to .08f)
+        expect(SoundKind.PERCUSSION, "Music" to .9f, "Drum" to .3f, "Bass drum" to .15f, "Snare drum" to .09f)
+        expect(SoundKind.INSTRUMENT, "Music" to .9f, "Bass drum" to .1f, "Rimshot" to .1f)
+        expect(SoundKind.INSTRUMENT, "Music" to .9f, "Drum machine" to .04f, "Bass drum" to .03f)
+        expect(SoundKind.INSTRUMENT, "Music" to .9f, "Drum machine" to .4f, "Piano" to .3f, "Bass drum" to .1f)
+        expect(SoundKind.INSTRUMENT, "Music" to .9f, "Piano" to .16f, "Bass drum" to .1f)
+        expect(SoundKind.INSTRUMENT, "Music" to .9f, "Clapping" to .12f, "Bass drum" to .1f)
+        expect(SoundKind.INSTRUMENT, "Musical instrument" to .9f, "Hi-hat" to .14f)
+        expect(SoundKind.PERCUSSION, "Music" to .9f, "Drum kit" to .6f)
         expect(SoundKind.UNKNOWN)
         expect(SoundKind.UNKNOWN, "Silence" to .8f, "Clapping" to .24f)
         expect(SoundKind.UNKNOWN, "Snare drum" to .049f)
@@ -61,8 +167,10 @@ class SoundEventsTest : Instrumentation() {
         expect(SoundKind.SPEECH, "Speech" to .8f, "Clapping" to .02f)
         check(runCatching { kind(FloatArray(520)) }.isFailure)
         check(runCatching { kind(FloatArray(521) { Float.NaN }) }.isFailure)
+        checkSustainedPads()
         checkAuto()
         checkResampling()
+        checkTimeline()
 
         val model = assets.open("sound-events.tflite").use { it.readBytes() }
         val graph = TinyLite(model)
@@ -108,6 +216,77 @@ class SoundEventsTest : Instrumentation() {
             }
         }
         return "PASS YAMNet mapping, AUTO, resampling, graph delta $maxDelta, optional windows $windows"
+    }
+
+    private fun checkSustainedPads() {
+        val type = Class.forName("com.moperator.media.SoundClassifier")
+        val classifier = type.getField("INSTANCE").get(null)
+        val sustained = type.getDeclaredMethod("sustained", FloatArray::class.java, Int::class.javaPrimitiveType)
+            .apply { isAccessible = true }
+        val repeat = type.getDeclaredMethod("repeatAttack", FloatArray::class.java, Int::class.javaPrimitiveType,
+            FloatArray::class.java).apply { isAccessible = true }
+        val start = 137
+        val audio = FloatArray(start + 7801)
+        fun hasTail() = sustained.invoke(classifier, audio, start) as Boolean
+        check(!hasTail())
+        audio.fill(1f, start, start + 1600)
+        audio.fill(.31f, start + 3200, start + 4800)
+        check(!hasTail())
+        audio.fill(.32f, start + 3200, start + 4800)
+        check(hasTail())
+
+        val original = audio.copyOf()
+        fun audition() = FloatArray(15600) { Float.NaN }.also { repeat.invoke(classifier, audio, start, it) }
+        val first = audition()
+        check(audio.contentEquals(original))
+        check(first.all { it.isFinite() } && first[0] == 1f)
+        for (i in intArrayOf(3999, 7999, 11999, 15599)) check(first[i] == 0f)
+        audio.fill(-1f, start + 4000)
+        check(first.contentEquals(audition()))
+    }
+
+    private fun checkTimeline() {
+        val type = Class.forName("com.moperator.media.EventTimeline")
+        val profile = type.getField("INSTANCE").get(null)
+        val input = type.methods.single { it.name == "input" }
+        fun signal(pcm: FloatArray, rate: Int) = input.invoke(profile, pcm, rate) as FloatArray
+        val impulse = FloatArray(240)
+        impulse[6] = -0.02f
+        val original = impulse.copyOf()
+        val out = signal(impulse, 48000)
+        check(out.size == 80 && out[1] == -1f)
+        check(out.indices.all { it == 1 || abs(out[it]) < 1e-6f })
+        check(impulse.contentEquals(original))
+        check(signal(FloatArray(441), 44100).all { it == 0f })
+        val constant = signal(FloatArray(441) { .5f }, 44100)
+        check(constant.size == 160 && constant.take(150).all { abs(it - constant[0]) < 1e-5f })
+
+        val resolve = type.methods.single { it.name == "stabilize" }
+        val a = SoundKind.HIHAT
+        val b = SoundKind.CLAP
+        val c = SoundKind.UNKNOWN
+        fun resolve(vararg roles: SoundKind): List<SoundKind> {
+            resolve.invoke(profile, roles as Any)
+            return roles.toList()
+        }
+        check(resolve().isEmpty() && resolve(a, b) == listOf(a, b))
+        check(resolve(a, b, a, b, a) == List(5) { a })
+        check(resolve(a, b, c) == listOf(a, b, c))
+        check(resolve(c, b, c) == listOf(c, c, c))
+        val features = AudioFeatures(10f, FloatArray(0), FloatArray(0), FloatArray(0))
+        features.sounds = arrayOf(a, b, c, a)
+        val cut = Slice(70200 - 10, 70200 + 10, Category.HIT, Float.NaN)
+        val pads = arrayOf<Slice?>(cut)
+        fun select(): SoundKind? {
+            features.update(FloatArray(0), pads, cut)
+            return cut.sound
+        }
+        check(select() == c)
+        cut.end++
+        check(select() == a)
+        cut.start = 0
+        cut.end = SR * 3
+        check(select() == b)
     }
 
     private fun checkResampling() {
