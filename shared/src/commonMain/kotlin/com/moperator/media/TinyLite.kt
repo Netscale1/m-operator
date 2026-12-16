@@ -36,7 +36,7 @@ class TinyLite(private val model: ByteArray, private val gemm: Gemm = Gemm.Plain
     private val tensors: List<Tensor>
     private val ops: List<Op>
     private val input: Int
-    private val output: Int
+    private val outputs: IntArray
     private val buffers: IntArray
     private val values = HashMap<Int, Any>()
 
@@ -54,17 +54,25 @@ class TinyLite(private val model: ByteArray, private val gemm: Gemm = Gemm.Plain
             Op(codes[field(o, 0)?.let { s32(it) } ?: 0], ints(o, 1), ints(o, 2), field(o, 4)?.let { it + s32(it) } ?: -1)
         }
         input = ints(graph, 1).single()
-        output = ints(graph, 2).single()
+        outputs = ints(graph, 2)
+        require(outputs.isNotEmpty())
         for (op in ops) require(op.code in SUPPORTED) { "Unsupported operator ${op.code}" }
         for (t in tensors) require(t.type == FLOAT32 || t.type == INT32) { "Unsupported tensor type ${t.type}" }
     }
 
-    fun run(data: FloatArray, out: FloatArray) {
-        require(data.size == tensors[input].size && out.size == tensors[output].size)
+    /** Number of graph outputs; [run] fills the first and, when given, the second. */
+    val outputCount get() = outputs.size
+
+    fun outputSize(index: Int) = tensors[outputs[index]].size
+
+    fun run(data: FloatArray, out: FloatArray, second: FloatArray? = null) {
+        require(data.size == tensors[input].size && out.size == tensors[outputs[0]].size)
+        require(second == null || (outputs.size > 1 && second.size == tensors[outputs[1]].size))
         values.keys.retainAll { constant(it) }
         values[input] = data
         for (op in ops) execute(op)
-        (values[output] as FloatArray).copyInto(out)
+        (values[outputs[0]] as FloatArray).copyInto(out)
+        if (second != null) (values[outputs[1]] as FloatArray).copyInto(second)
     }
 
     // FlatBuffers access: tables hold a signed offset to their vtable.

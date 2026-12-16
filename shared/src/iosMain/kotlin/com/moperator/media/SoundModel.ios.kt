@@ -17,7 +17,12 @@ actual class SoundModel actual constructor(model: ByteArray) : AutoCloseable {
         } } }
     }
 
+    actual val hasEmbedding = graph.outputCount > 1 && graph.outputSize(1) == EMBEDDING_SIZE
+
     actual fun run(input: FloatArray, scores: FloatArray) = graph.run(input, scores)
+
+    actual fun run(input: FloatArray, scores: FloatArray, embedding: FloatArray) =
+        graph.run(input, scores, embedding.takeIf { hasEmbedding })
 
     actual override fun close() {}
 }

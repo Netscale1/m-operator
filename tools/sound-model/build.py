@@ -10,8 +10,10 @@ import tempfile
 import urllib.request
 
 os.environ.setdefault("TF_CPP_MIN_LOG_LEVEL", "2")
+import flatbuffers
 import numpy as np
 import tensorflow as tf
+from tensorflow.lite.python import schema_py_generated as schema
 
 HERE = Path(__file__).resolve().parent
 ASSETS = HERE.parents[1] / "app/src/main/assets"
@@ -57,11 +59,20 @@ with tempfile.TemporaryDirectory(prefix="sound-model-") as directory:
     events = Events()
     tf.saved_model.save(events, str(work / "saved"), signatures=events.classify)
     data = tf.lite.TFLiteConverter.from_saved_model(str(work / "saved")).convert()
+    # Add the pooled features to the interpreter outputs without changing the score signature.
+    graph = schema.ModelT.InitFromObj(schema.Model.GetRootAsModel(data, 0))
+    subgraph, = graph.subgraphs
+    features, = [i for i, tensor in enumerate(subgraph.tensors)
+                 if list(tensor.shape) == [1, 1024] and b"global_average_pooling" in tensor.name]
+    subgraph.outputs = np.array([*subgraph.outputs, features], dtype=np.int32)
+    builder = flatbuffers.Builder(len(data))
+    builder.Finish(graph.Pack(builder), file_identifier=b"TFL3")
+    data = bytes(builder.Output())
     runtime = tf.lite.Interpreter(model_content=data)
     runtime.allocate_tensors()
     inp, = runtime.get_input_details()
-    out, = runtime.get_output_details()
-    for tensor, shape in [(inp, [15600]), (out, [1, 521])]:
+    out, pooled = runtime.get_output_details()
+    for tensor, shape in [(inp, [15600]), (out, [1, 521]), (pooled, [1, 1024])]:
         if tensor["shape"].tolist() != shape or tensor["dtype"] != np.float32:
             raise ValueError(f"Unexpected tensor: {tensor}")
     t = np.arange(15600) / 16000
@@ -70,6 +81,7 @@ with tempfile.TemporaryDirectory(prefix="sound-model-") as directory:
         audio = audio.astype("f4")
         runtime.set_tensor(inp["index"], audio)
         runtime.invoke()
+        np.testing.assert_allclose(runtime.get_tensor(pooled["index"]), events.model(audio)[1].numpy(), atol=5e-4, rtol=5e-4)
         scores = runtime.get_tensor(out["index"])
         if not ((scores >= 0) & (scores <= 1)).all():
             raise ValueError("Invalid event scores")
