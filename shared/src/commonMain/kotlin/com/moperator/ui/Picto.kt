@@ -490,22 +490,18 @@ object Picto {
                 c.drawPath(path, f(BLACK))
                 stroke.strokeCap = PaintCap.ROUND
             }
-            HORN -> {
-                st(tint, s * 0.044f); stroke.strokeCap = PaintCap.BUTT
-                c.drawCircle(X(x, s, 0.43f), Y(y, s, 0.56f), s * 0.2f, stroke)
-                stroke.strokeCap = PaintCap.ROUND
+            HORN -> { // a coiled horn: a round loop and one tube that widens from the mouthpiece under the loop into the bell
+                st(tint, s * .05f); stroke.strokeCap = PaintCap.BUTT
+                c.drawCircle(X(x, s, .425f), Y(y, s, .525f), s * .195f, stroke)
                 fill.color = tint; fill.alpha = opacity(tint)
-                path.reset()
-                path.moveTo(X(x, s, 0.665f), Y(y, s, 0.22f)); path.lineTo(X(x, s, 0.915f), Y(y, s, 0.22f))
-                path.quadTo(X(x, s, 0.88f), Y(y, s, 0.30f), X(x, s, 0.84f), Y(y, s, 0.42f))
-                path.quadTo(X(x, s, 0.78f), Y(y, s, 0.57f), X(x, s, 0.66f), Y(y, s, 0.64f))
-                path.lineTo(X(x, s, 0.62f), Y(y, s, 0.58f))
-                path.quadTo(X(x, s, 0.67f), Y(y, s, 0.45f), X(x, s, 0.665f), Y(y, s, 0.22f))
+                path.reset(); path.moveTo(X(x, s, .655f), Y(y, s, .215f)); path.lineTo(X(x, s, .895f), Y(y, s, .215f))
+                path.cubicTo(X(x, s, .83f), Y(y, s, .4f), X(x, s, .74f), Y(y, s, .79f), X(x, s, .44f), Y(y, s, .79f))
+                path.cubicTo(X(x, s, .3f), Y(y, s, .79f), X(x, s, .19f), Y(y, s, .73f), X(x, s, .11f), Y(y, s, .672f))
+                path.lineTo(X(x, s, .128f), Y(y, s, .648f))
+                path.cubicTo(X(x, s, .2f), Y(y, s, .695f), X(x, s, .3f), Y(y, s, .725f), X(x, s, .425f), Y(y, s, .725f))
+                path.cubicTo(X(x, s, .54f), Y(y, s, .725f), X(x, s, .625f), Y(y, s, .63f), X(x, s, .632f), Y(y, s, .5f))
+                path.cubicTo(X(x, s, .64f), Y(y, s, .4f), X(x, s, .675f), Y(y, s, .3f), X(x, s, .655f), Y(y, s, .215f))
                 path.close(); c.drawPath(path, fill)
-                path.reset()
-                path.moveTo(X(x, s, 0.105f), Y(y, s, 0.675f)); path.lineTo(X(x, s, 0.15f), Y(y, s, 0.655f))
-                path.lineTo(X(x, s, 0.31f), Y(y, s, 0.74f)); path.lineTo(X(x, s, 0.36f), Y(y, s, 0.79f)); path.lineTo(X(x, s, 0.25f), Y(y, s, 0.775f)); path.close()
-                c.drawPath(path, fill)
             }
             FOOTBALL -> {
                 fill.color = tint; fill.alpha = opacity(tint)
@@ -551,51 +547,114 @@ object Picto {
                     c.drawLine(X(x, s, tx), Y(y, s, ty), X(x, s, tx - .12f), Y(y, s, ty + .12f), stroke)
                 }
             }
-            MOTORBIKE -> { // a step-through moped: a painted body over two black tyres, a black seat
-                val checkpoint = if (layer == 2) c.saveLayer(x, y, x + s, y + s, null) else -1
-                for (wx in floatArrayOf(.22f, .78f)) {
-                    c.drawCircle(X(x, s, wx), Y(y, s, .7f), s * .135f, f(BLACK))
-                    c.drawCircle(X(x, s, wx), Y(y, s, .7f), s * .072f, f(PALE))
-                    c.drawCircle(X(x, s, wx), Y(y, s, .7f), s * .028f, f(BLACK))
+            MOTORBIKE -> { // a small trail moped: black tyres, a painted frame and tank, a black seat, exhaust, engine, fork and handlebar
+                val checkpoint = c.saveLayer(x, y, x + s, y + s, null)
+                val wy = .605f
+                // behind the frame: tyres, rear shock and chain
+                for (wx in floatArrayOf(.215f, .78f)) {
+                    c.drawCircle(X(x, s, wx), Y(y, s, wy), s * .118f, f(BLACK))
+                    c.drawCircle(X(x, s, wx), Y(y, s, wy), s * .074f, f(PALE))
                 }
-                st(BLACK, s * .03f); stroke.strokeCap = PaintCap.ROUND
-                c.drawLine(X(x, s, .78f), Y(y, s, .7f), X(x, s, .70f), Y(y, s, .33f), stroke)
-                c.drawLine(X(x, s, .63f), Y(y, s, .30f), X(x, s, .74f), Y(y, s, .315f), stroke)
-                path.reset()
-                path.moveTo(X(x, s, .10f), Y(y, s, .50f)); path.lineTo(X(x, s, .47f), Y(y, s, .50f))
-                path.quadTo(X(x, s, .505f), Y(y, s, .50f), X(x, s, .512f), Y(y, s, .55f)); path.lineTo(X(x, s, .52f), Y(y, s, .595f))
-                path.lineTo(X(x, s, .60f), Y(y, s, .595f)); path.lineTo(X(x, s, .685f), Y(y, s, .39f)); path.lineTo(X(x, s, .755f), Y(y, s, .39f))
-                path.lineTo(X(x, s, .685f), Y(y, s, .615f)); path.quadTo(X(x, s, .665f), Y(y, s, .67f), X(x, s, .60f), Y(y, s, .67f))
-                path.lineTo(X(x, s, .40f), Y(y, s, .67f)); path.quadTo(X(x, s, .33f), Y(y, s, .665f), X(x, s, .30f), Y(y, s, .60f))
-                path.lineTo(X(x, s, .12f), Y(y, s, .58f)); path.close()
+                c.drawCircle(X(x, s, .215f), Y(y, s, wy), s * .05f, st(tint, s * .012f))
+                st(BLACK, s * .007f)
+                c.drawLine(X(x, s, .215f), Y(y, s, wy - .022f), X(x, s, .47f), Y(y, s, .555f), stroke)
+                c.drawLine(X(x, s, .215f), Y(y, s, wy + .022f), X(x, s, .47f), Y(y, s, .595f), stroke)
+                st(BLACK, s * .016f); stroke.strokeCap = PaintCap.ROUND
+                c.drawLine(X(x, s, .29f), Y(y, s, .4f), X(x, s, .225f), Y(y, s, wy), stroke)
+                // the painted frame: tail, backbone to the steering head, down tube to the engine, headlamp shell
                 val body = if (layer == 2) Paint(true).apply { blend = Blend.DST_OUT } else f(tint)
+                path.reset(); path.moveTo(X(x, s, .12f), Y(y, s, .37f)); path.lineTo(X(x, s, .2f), Y(y, s, .365f))
+                path.lineTo(X(x, s, .6f), Y(y, s, .35f)); path.quadTo(X(x, s, .655f), Y(y, s, .345f), X(x, s, .69f), Y(y, s, .33f))
+                path.lineTo(X(x, s, .755f), Y(y, s, .33f)); path.lineTo(X(x, s, .755f), Y(y, s, .405f)); path.lineTo(X(x, s, .71f), Y(y, s, .41f))
+                path.lineTo(X(x, s, .64f), Y(y, s, .4f)); path.quadTo(X(x, s, .56f), Y(y, s, .42f), X(x, s, .5f), Y(y, s, .53f))
+                path.lineTo(X(x, s, .42f), Y(y, s, .53f)); path.lineTo(X(x, s, .35f), Y(y, s, .43f))
+                path.lineTo(X(x, s, .16f), Y(y, s, .42f)); path.lineTo(X(x, s, .12f), Y(y, s, .42f)); path.close()
                 c.drawPath(path, body)
-                c.drawCircle(X(x, s, .765f), Y(y, s, .41f), s * .035f, body)
-                rect.set(X(x, s, .12f), Y(y, s, .425f), X(x, s, .43f), Y(y, s, .49f)); c.drawRoundRect(rect, s * .03f, s * .03f, f(BLACK))
-                if (checkpoint >= 0) c.restoreToCount(checkpoint)
+                rect.set(X(x, s, .115f), Y(y, s, .375f), X(x, s, .15f), Y(y, s, .415f)); c.drawRect(rect, body)  // tail lamp
+                path.reset(); path.moveTo(X(x, s, .27f), Y(y, s, .42f)); path.lineTo(X(x, s, .33f), Y(y, s, .42f))
+                path.lineTo(X(x, s, .23f), Y(y, s, wy)); path.lineTo(X(x, s, .2f), Y(y, s, wy)); path.close(); c.drawPath(path, body) // swing arm
+                // in front of the frame: seat, exhaust with its heat shield, engine, fork, fender, handlebar, lamp
+                path.reset(); path.moveTo(X(x, s, .175f), Y(y, s, .35f)); path.lineTo(X(x, s, .17f), Y(y, s, .3f))
+                path.quadTo(X(x, s, .17f), Y(y, s, .27f), X(x, s, .21f), Y(y, s, .27f))
+                path.cubicTo(X(x, s, .3f), Y(y, s, .27f), X(x, s, .4f), Y(y, s, .285f), X(x, s, .44f), Y(y, s, .29f))
+                path.quadTo(X(x, s, .465f), Y(y, s, .295f), X(x, s, .455f), Y(y, s, .325f))
+                path.quadTo(X(x, s, .445f), Y(y, s, .35f), X(x, s, .41f), Y(y, s, .352f)); path.close(); c.drawPath(path, f(BLACK))
+                st(BLACK, s * .03f); stroke.strokeCap = PaintCap.ROUND
+                c.drawLine(X(x, s, .13f), Y(y, s, .445f), X(x, s, .43f), Y(y, s, .495f), stroke)
+                st(PALE, s * .006f); stroke.strokeCap = PaintCap.BUTT
+                for (i in 0..8) {
+                    val t = .19f + i * .025f; val ty = .445f + (t - .13f) * (.05f / .3f)
+                    c.drawLine(X(x, s, t), Y(y, s, ty - .008f), X(x, s, t), Y(y, s, ty + .008f), stroke)
+                }
+                rect.set(X(x, s, .4f), Y(y, s, .515f), X(x, s, .56f), Y(y, s, .595f)); c.drawRoundRect(rect, s * .015f, s * .015f, f(BLACK))
+                rect.set(X(x, s, .535f), Y(y, s, .5f), X(x, s, .6f), Y(y, s, .565f)); c.drawRoundRect(rect, s * .01f, s * .01f, f(BLACK))
+                st(PALE, s * .005f)
+                for (i in 0..2) c.drawLine(X(x, s, .55f + i * .016f), Y(y, s, .507f), X(x, s, .55f + i * .016f), Y(y, s, .558f), stroke)
+                st(BLACK, s * .022f); stroke.strokeCap = PaintCap.ROUND
+                c.drawLine(X(x, s, .715f), Y(y, s, .4f), X(x, s, .78f), Y(y, s, wy), stroke)
+                rect.set(X(x, s, .78f - .15f), Y(y, s, wy - .15f), X(x, s, .78f + .15f), Y(y, s, wy + .15f))
+                path.reset(); path.arcTo(rect, 205f, 80f, true); c.drawPath(path, st(BLACK, s * .02f))
+                c.drawCircle(X(x, s, .78f), Y(y, s, wy), s * .032f, f(BLACK))
+                c.drawCircle(X(x, s, .215f), Y(y, s, wy), s * .022f, f(BLACK))
+                st(BLACK, s * .016f); stroke.strokeCap = PaintCap.ROUND
+                c.drawLine(X(x, s, .68f), Y(y, s, .33f), X(x, s, .635f), Y(y, s, .22f), stroke)
+                st(BLACK, s * .026f); c.drawLine(X(x, s, .59f), Y(y, s, .215f), X(x, s, .645f), Y(y, s, .218f), stroke)
+                path.reset(); path.moveTo(X(x, s, .645f), Y(y, s, .225f)); path.quadTo(X(x, s, .7f), Y(y, s, .25f), X(x, s, .68f), Y(y, s, .33f))
+                c.drawPath(path, st(BLACK, s * .006f))
+                c.drawCircle(X(x, s, .735f), Y(y, s, .365f), s * .014f, f(BLACK))
+                c.restoreToCount(checkpoint)
             }
             CHOIR -> for (i in 0..2) draw(c, PERSON * 16 + code % 16,
                 x + s * (-.24f + i * .25f), y + s * .05f, s * .9f, alpha, layer)
-            MARACA -> {
-                c.drawOval(RectF(x + s * .34f, y + s * .1f, x + s * .66f, y + s * .56f), f(tint))
-                c.drawRoundRect(RectF(x + s * .445f, y + s * .46f, x + s * .555f, y + s * .9f), s * .05f, s * .05f, fill)
+            MARACA -> { // a maraca: one smooth outline, a pear-shaped head that pinches into a waist and a round-ended grip
+                fill.color = tint; fill.alpha = opacity(tint)
+                path.reset(); path.moveTo(X(x, s, .5f), Y(y, s, .105f))
+                path.cubicTo(X(x, s, .59f), Y(y, s, .105f), X(x, s, .64f), Y(y, s, .18f), X(x, s, .64f), Y(y, s, .3f))
+                path.cubicTo(X(x, s, .64f), Y(y, s, .43f), X(x, s, .56f), Y(y, s, .5f), X(x, s, .54f), Y(y, s, .6f))
+                path.cubicTo(X(x, s, .53f), Y(y, s, .66f), X(x, s, .55f), Y(y, s, .7f), X(x, s, .552f), Y(y, s, .76f))
+                path.lineTo(X(x, s, .552f), Y(y, s, .855f))
+                path.quadTo(X(x, s, .552f), Y(y, s, .905f), X(x, s, .5f), Y(y, s, .905f))
+                path.quadTo(X(x, s, .448f), Y(y, s, .905f), X(x, s, .448f), Y(y, s, .855f))
+                path.lineTo(X(x, s, .448f), Y(y, s, .76f))
+                path.cubicTo(X(x, s, .45f), Y(y, s, .7f), X(x, s, .47f), Y(y, s, .66f), X(x, s, .46f), Y(y, s, .6f))
+                path.cubicTo(X(x, s, .44f), Y(y, s, .5f), X(x, s, .36f), Y(y, s, .43f), X(x, s, .36f), Y(y, s, .3f))
+                path.cubicTo(X(x, s, .36f), Y(y, s, .18f), X(x, s, .41f), Y(y, s, .105f), X(x, s, .5f), Y(y, s, .105f))
+                path.close(); c.drawPath(path, fill)
             }
-            TAMBOURINE -> { // a half-moon tambourine: a curved frame closed by a straight grip, round jingles on the curve
-                rect.set(X(x, s, .2f), Y(y, s, .13f), X(x, s, 1.12f), Y(y, s, .87f))
-                path.reset(); path.arcTo(rect, 270f, -180f, true); path.close()
-                c.drawPath(path, st(tint, s * .04f))
-                for (deg in floatArrayOf(118f, 149f, 180f, 211f, 242f)) {
+            TAMBOURINE -> { // a D-shaped tambourine: a black frame, five painted jingles sitting across the curve
+                val checkpoint = c.saveLayer(x, y, x + s, y + s, null)
+                val ox = X(x, s, .6f); val oy = Y(y, s, .53f); val r = s * .335f
+                for (deg in floatArrayOf(-93f, -136f, 180f, 136f, 93f)) {
                     val a = deg * PI.toFloat() / 180f
-                    val jx = X(x, s, .66f) + cos(a) * s * .46f
-                    val jy = Y(y, s, .5f) + sin(a) * s * .37f
-                    c.drawCircle(jx, jy, s * .064f, f(tint))
-                    c.drawLine(jx - s * .042f, jy, jx + s * .042f, jy, st(PALE, s * .011f))
+                    c.drawCircle(ox + cos(a) * r, oy + sin(a) * r, s * .078f, f(tint))
                 }
+                val clear = Paint(true).apply { blend = Blend.DST_OUT; style = PaintStyle.STROKE; strokeWidth = s * .05f }
+                val frameTop = -63f
+                rect.set(ox - r, oy - r, ox + r, oy + r)
+                path.reset(); path.arcTo(rect, frameTop, -(360f + 2 * frameTop), true); path.close()
+                c.drawPath(path, clear)
+                st(BLACK, s * .022f); stroke.strokeJoin = PaintJoin.MITER
+                c.drawPath(path, stroke)
+                c.restoreToCount(checkpoint)
             }
-            TRAFFIC -> {
-                c.drawRect(x + s * .34f, y + s * .1f, x + s * .66f, y + s * .76f, f(tint))
-                c.drawRect(x + s * .47f, y + s * .76f, x + s * .53f, y + s * .94f, fill)
-                for (i in 0..2) c.drawCircle(cx, y + s * (.22f + .21f * i), s * .08f, st(BLACK, s * .02f))
+            TRAFFIC -> { // a traffic light: a black housing in three bays, painted lamps with a black rim, a black pole
+                val checkpoint = c.saveLayer(x, y, x + s, y + s, null)
+                c.drawRect(X(x, s, .48f), Y(y, s, .78f), X(x, s, .52f), Y(y, s, 1f), f(BLACK))
+                for (i in 0..2) {
+                    val top = .12f + i * .228f
+                    rect.set(X(x, s, .39f), Y(y, s, top), X(x, s, .61f), Y(y, s, top + .22f))
+                    c.drawRoundRect(rect, s * (if (i == 1) .004f else .02f), s * (if (i == 1) .004f else .02f), f(BLACK))
+                }
+                // square the inner corners of the end bays so only the outside of the housing is rounded
+                c.drawRect(X(x, s, .39f), Y(y, s, .3f), X(x, s, .61f), Y(y, s, .34f), f(BLACK))
+                c.drawRect(X(x, s, .39f), Y(y, s, .576f), X(x, s, .61f), Y(y, s, .6f), f(BLACK))
+                val lamp = if (layer == 2) Paint(true).apply { blend = Blend.DST_OUT } else f(tint)
+                for (i in 0..2) {
+                    val ly = Y(y, s, .23f + i * .228f)
+                    c.drawCircle(cx, ly, s * .087f, lamp)
+                    c.drawCircle(cx, ly, s * .066f, st(BLACK, s * .013f))
+                }
+                c.restoreToCount(checkpoint)
             }
             DIODE_DISC -> {
                 c.drawLine(x, cy, x + s, cy, st(IN_NAVY, s * .008f))
