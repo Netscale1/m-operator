@@ -19,8 +19,8 @@ android {
         applicationId = "com.moperator"
         minSdk = 29
         targetSdk = 37
-        versionCode = 26
-        versionName = "2.5.6"
+        versionCode = 27
+        versionName = "2.5.7"
     }
 
     signingConfigs {
