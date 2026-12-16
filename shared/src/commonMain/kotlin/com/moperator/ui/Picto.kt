@@ -608,11 +608,13 @@ object Picto {
                 path.quadTo(x + s * .8f, y + s * .53f, x + s * .6f, y + s * .48f)
                 path.close(); c.drawPath(path, f(tint))
             }
-            SAW -> {
-                c.drawRoundRect(RectF(x + s * .46f, y + s * .09f, x + s * .56f, y + s * .35f), s * .04f, s * .04f, f(tint))
-                path.reset(); path.moveTo(x + s * .46f, y + s * .32f)
-                path.lineTo(x + s * .59f, y + s * .9f); path.lineTo(x + s * .47f, y + s * .94f)
-                for (i in 9 downTo 0) path.lineTo(x + s * (if (i % 2 == 0) .46f else .40f), y + s * (.34f + .055f * i))
+            SAW -> { // a jigsaw blade: a short painted shank, a long black blade with fine teeth down its left edge
+                rect.set(X(x, s, .468f), Y(y, s, .07f), X(x, s, .532f), Y(y, s, .25f)); c.drawRoundRect(rect, s * .025f, s * .025f, f(tint))
+                c.drawRect(X(x, s, .452f), Y(y, s, .2f), X(x, s, .548f), Y(y, s, .245f), fill)
+                path.reset(); path.moveTo(X(x, s, .465f), Y(y, s, .245f)); path.lineTo(X(x, s, .54f), Y(y, s, .245f))
+                path.lineTo(X(x, s, .54f), Y(y, s, .9f)); path.lineTo(X(x, s, .5f), Y(y, s, .95f)); path.lineTo(X(x, s, .465f), Y(y, s, .925f))
+                var ty = .925f
+                while (ty > .29f) { path.lineTo(X(x, s, .438f), Y(y, s, ty - .018f)); path.lineTo(X(x, s, .465f), Y(y, s, ty - .045f)); ty -= .045f }
                 path.close(); c.drawPath(path, f(BLACK))
             }
         }
