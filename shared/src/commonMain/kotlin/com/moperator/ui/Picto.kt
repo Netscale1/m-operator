@@ -529,17 +529,15 @@ object Picto {
                     c.drawRect(lx - s * 0.008f, Y(y, s, 0.62f), lx + s * 0.008f, Y(y, s, 0.92f), fill)
                 }
             }
-            SCRATCH_DISC -> {
-                draw(c, DISC * 16 + code % 16, x, y, s, alpha, layer)
-                path.reset()
-                path.moveTo(x + s * .14f, y + s * .9f)
-                path.lineTo(x + s * .37f, y + s * .59f)
-                path.lineTo(x + s * .47f, y + s * .7f)
-                path.lineTo(x + s * .32f, y + s * .94f)
-                path.close()
-                c.drawPath(path, f(PALE))
-                for (i in 0..2) c.drawLine(x + s * (.27f + i * .055f), y + s * .74f,
-                    x + s * (.40f + i * .055f), y + s * .59f, st(PALE, s * .045f))
+            SCRATCH_DISC -> { // a record being scratched: a plain disc, a wide pale label round a spindle, four pale fingertips on the lower left
+                c.drawCircle(X(x, s, .5f), Y(y, s, .5f), s * .398f, f(tint))
+                c.drawCircle(X(x, s, .5f), Y(y, s, .5f), s * .135f, f(PALE))
+                c.drawCircle(X(x, s, .5f), Y(y, s, .5f), s * .022f, f(tint))
+                st(PALE, s * .04f); stroke.strokeCap = PaintCap.ROUND
+                for (i in 0..3) {
+                    val tx = .335f + i * .052f; val ty = .6f + i * .042f
+                    c.drawLine(X(x, s, tx), Y(y, s, ty), X(x, s, tx - .12f), Y(y, s, ty + .12f), stroke)
+                }
             }
             MOTORBIKE -> { // a step-through moped: a painted body over two black tyres, a black seat
                 val checkpoint = if (layer == 2) c.saveLayer(x, y, x + s, y + s, null) else -1
