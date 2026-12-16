@@ -14,23 +14,36 @@ internal object SoundClassifier {
         val input = FloatArray(WINDOW_SAMPLES)
         val scores = FloatArray(EVENT_COUNT)
         val result = Array(maxOf(1, (audio.size + HOP / 2) / HOP)) { SoundKind.UNKNOWN }
+        val audition = BooleanArray(result.size)
         SoundModel(Assets.read("sound-events.tflite")).use { model ->
             for (frame in result.indices) {
                 val start = frame * HOP - HOP / 2
                 for (j in input.indices) input[j] = audio.getOrElse(start + j) { 0f }
                 model.run(input, scores)
-                result[frame] = rules.classify(scores)
+                val primary = rules.classify(scores)
+                // A tentative role for a shared window must not trigger extra pad analysis.
+                audition[frame] = primary in SoundRules.rhythm
+                result[frame] = rules.refineMusic(primary, scores)
             }
-            // Several pads can share a context window. Audition each short drum slice
-            // separately at most once, without changing its boundaries or saved PCM.
+            // Several pads can share a window. Audition at most once per eligible pad,
+            // without changing its boundaries, saved PCM or the shared prediction.
             for ((i, start) in starts.withIndex()) {
                 val slice = slices[i] ?: continue
                 val from = (start.toLong() * RATE / rate).toInt()
                 val until = starts.getOrNull(i + 1)?.let { (it.toLong() * RATE / rate).toInt() } ?: audio.size
                 val length = until - from
-                if (length !in RATE / 25..HOP) continue
+                if (length > HOP) {
+                    if (result[slice.soundFrame(result.indices)] != SoundKind.HIHAT) continue
+                    if (!sustained(audio, from)) continue
+                    repeatAttack(audio, from, input)
+                    model.run(input, scores)
+                    // Only an independently supported cymbal can replace a sustained hat.
+                    if (rules.classify(scores) == SoundKind.CYMBAL) slice.sound = SoundKind.CYMBAL
+                    continue
+                }
+                if (length < RATE / 25) continue
                 val frame = ((from + length / 2) / HOP).coerceIn(result.indices)
-                if (result[frame] !in SoundRules.rhythm) continue
+                if (!audition[frame]) continue
                 input.fill(0f)
                 // At most four attacks in a window. Leave silence after short hits.
                 for (offset in input.indices step maxOf(length, RATE / 4)) {
@@ -44,6 +57,29 @@ internal object SoundClassifier {
             }
         }
         return result
+    }
+
+    // A sustained pad loses at most 10 dB between the first and third 100 ms.
+    private fun sustained(audio: FloatArray, start: Int): Boolean {
+        var attack = 0f
+        var tail = 0f
+        for (i in start until start + RATE / 10) {
+            val late = audio[i + RATE / 5]
+            attack += audio[i] * audio[i]
+            tail += late * late
+        }
+        return attack > 0f && tail >= attack * 0.1f
+    }
+
+    // Tile only the first quarter second. Fade the seams in the scratch buffer.
+    private fun repeatAttack(audio: FloatArray, start: Int, input: FloatArray) {
+        val fade = RATE / 200
+        for (offset in input.indices step RATE / 4) {
+            val size = minOf(RATE / 4, input.size - offset)
+            audio.copyInto(input, offset, start, start + size)
+            for (i in 0 until fade) input[offset + size - 1 - i] *= i.toFloat() / fade
+        }
+        normalize(input)
     }
 
     /** Windowed sinc. Limit bandwidth to the destination Nyquist frequency before decimation. */

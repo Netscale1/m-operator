@@ -1,6 +1,6 @@
 # Offline sound events
 
-The application runs the 521 standard AudioSet event scores of Google's YAMNet. Only the waveform input and the event scores are exported. Inference requires no network access. The same assets are used on Android and iOS.
+The application runs the 521 standard AudioSet event scores of Google's YAMNet. The model also exposes a 1,024-value embedding for drum classification. Inference requires no network access. The same assets are used on Android and iOS.
 
 ## Rebuild
 
@@ -15,32 +15,16 @@ The converter fetches five files pinned in [sources.json](sources.json). For an 
 
 The official [YAMNet implementation](https://github.com/tensorflow/models/tree/c14bf9ad91962cf189f9f58db2132c06247fcd53/research/audioset/yamnet) uses the TF Lite compatible frontend. The public [checkpoint](https://storage.googleapis.com/audioset/yamnet.h5) has SHA-256 `13c3308955bbfaef262f175ac9c40e47b134573a93984f009220dd7cc12a1744`. See [license](../../app/src/main/assets/YAMNET-LICENSE.txt) and [notice](../../app/src/main/assets/YAMNET-NOTICE.txt).
 
-The converter checks ordered labels, one float32 input of 15,600 mono samples at 16 kHz, one float32 output of shape [1, 521] and all scores on silence, a sine wave and seeded noise against TensorFlow. The 1e-4 absolute and relative tolerances allow float kernel rounding. Two conversions on macOS arm64 with the versions above produced these SHA-256 digests. Other toolchains may change serialization.
+The converter checks a 15,600-sample mono input at 16 kHz, the 521 event scores and the 1,024 pooled features against TensorFlow on silence, a sine wave and seeded noise. Absolute and relative tolerances are 0.0001 for scores and 0.0005 for features. The Android package uses these SHA-256 digests.
 
-- sound-events.tflite `b70bb939c704b542c6c6e3342a45a906ba251e3ca3a46a38ebe90090a3ea2d84`
+- sound-events.tflite `ba7895016dfd8bee9dfde9af7bb9eb5343b8a666679eff27406281c3caa2b072`
 - sound-events-labels.txt `8e1267a120c1932b7273c0d0e0c5529edbb9a35512b437b1c8982baa59047051`
 
-## Independence
+## Pad assignment
 
-Keep the public checkpoint, frontend and vocabulary together. Do not fit or import extra predictors. Use only independently labeled, rights-cleared examples for evaluation and document their origin. Review the score-to-pad policy separately from the graph. Changes must preserve the stable saved names and be checked through import, AUTO and reopening a project.
+EventTimeline analyzes overlapping windows at 487.5 ms intervals. SoundRules selects a pad family from eligible events. Music windows can use a separate six-way drum projection. AUTO evaluates arrangement hints separately from pad labels.
 
-## From events to pads
-
-Scores are independent sigmoid outputs. The shared policy in SoundRules.kt requires a score of at least 0.05 and one fifth of the leading score to choose a detail. This is a conservative heuristic for ignoring a long tail of weak secondary events while allowing a child of Music or Drum to win. It is not a calibrated probability of correctness. A leading Silence or a weak window yields UNKNOWN. A strong music parent without percussion or a supported detail yields INSTRUMENT.
-
-| AudioSet evidence | Pad | AUTO role in drum mode |
-| --- | --- | --- |
-| Bass drum | KICK | Kick |
-| Snare drum or Rimshot | SNARE | Snare |
-| Cymbal | CYMBAL | Hat |
-| Hi-hat | HIHAT | Hat |
-| Clapping or Finger snapping | CLAP | Percussion |
-| Maraca, Rattle (instrument) or Tambourine | SHAKER or TAMBOURINE | Hat |
-| Generic drums, drum roll, timpani, tabla or wood block | PERCUSSION | Percussion |
-
-Hi-hat is more specific than Cymbal. When Cymbal leads, the hi-hat score must reach 0.05 and half the cymbal score to select the narrower class. Below seven tenths of the cymbal score, also require a Percussion score of at least two fifths or a Drum score of at least one twentieth of the cymbal score. Otherwise keep CYMBAL. These relative margins guard against weak secondary scores. They cannot distinguish all open hats from sustained cymbals. There is no dedicated tom class in this vocabulary. Existing TOM assignments still load. Do not interpret the generic percussion pad as a tom determination.
-
-A 15,600-sample input covers 975 ms including the frontend's analysis margin. The app keeps a 487.5 ms context hop and band-limits the classifier input before decimation. For a rhythmic context only, each pad spanning 40 to 487.5 ms receives one more inference. That window contains copies of the pad spaced by the greater of 250 ms and the pad length. The 40 ms lower bound avoids repeating tiny cut fragments. The upper bound avoids replacing longer context. An isolated result outside the rhythmic set retains only a broad percussion assignment. This can still confuse simultaneous hits or emphasize repeated textures. It changes neither cut positions nor audio sent to playback. The original slice label is saved through the existing metadata. Trimming a pad uses the existing context lookup for that pad.
+The application bundles `drum-family.bin` separately from YAMNet. Its SHA-256 is `6c518addb995471e12e47313d7b8fc071447234b6f1d8dbee0ab555330c3ae28`. The file contains a 1,024 by 6 row-major matrix and six biases as little-endian float32 values. Columns represent clap, cymbal, hi-hat, kick, snare and tom. The converter above only rebuilds the two YAMNet files.
 
 ## Device checks
 

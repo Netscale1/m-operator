@@ -77,7 +77,10 @@ class Clip(
         return if (count > 0) sum / count else Float.NaN
     }
 
-    val mostlyMelodic get() = slices.count { it?.resolvedSound?.melodic ?: (it?.category == Category.TONE || it?.category == Category.VOICE) } * 2 > sliceCount
+    val mostlyMelodic get() = slices.count { slice ->
+        slice != null && slice.length > 0 && (slice.resolvedSound?.melodic
+            ?: (slice.category == Category.TONE || slice.category == Category.VOICE))
+    } * 2 > slices.count { it != null && it.length > 0 }
 
     val sliceCount get() = slices.count { it != null }
 

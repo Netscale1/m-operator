@@ -19,7 +19,18 @@ object Analyzer {
     const val FRAME_W = 360
     const val MAX_SEC = 12
 
-    fun analyze(file: File, id: String, name: String, progress: (Float, String) -> Unit): Clip {
+    fun analyze(file: File, id: String, name: String, progress: (Float, String) -> Unit): Clip =
+        prepareImport(file, id, name, false, progress).clip
+
+    internal class Import(val clip: Clip, val preferKeys: Boolean)
+
+    internal fun prepareImport(
+        file: File,
+        id: String,
+        name: String,
+        automatic: Boolean,
+        progress: (Float, String) -> Unit,
+    ): Import {
         progress(0f, "DECODING AUDIO")
         val decoded = MediaReader.decodeAudio(file)
         val pcm = playbackPcm(decoded)
@@ -37,11 +48,13 @@ object Analyzer {
             else null
             Slice(frame, next?.second ?: pcm.size, Category.NOISE, Float.NaN, sourceBounds = bounds)
         }.toTypedArray<Slice?>()
-        analysis.sounds = SoundClassifier.analyze(source, decoded.rate, starts.map { it.first }, slices)
+        val events = EventTimeline.analyze(source, decoded.rate, automatic)
+        analysis.sounds = events.sounds
         analysis.update(pcm, slices)
         progress(0.35f, "EXTRACTING FRAMES")
         val frames = MediaReader.extractFrames(file, pcm.size.toFloat() / SR) { progress(0.35f + 0.65f * it, "EXTRACTING FRAMES") }
-        return Clip(id, name, pcm, frames, (frames as? FrameStore)?.fps ?: FPS, slices.toList(), analysis, Waveform.fromPcm(decoded.pcm, decoded.frames, decoded.channels, decoded.lead, decoded.gain), videoAudio = decoded.videoAudio())
+        val clip = Clip(id, name, pcm, frames, (frames as? FrameStore)?.fps ?: FPS, slices.toList(), analysis, Waveform.fromPcm(decoded.pcm, decoded.frames, decoded.channels, decoded.lead, decoded.gain), videoAudio = decoded.videoAudio())
+        return Import(clip, automatic && events.preferKeys(clip))
     }
 
     // ---------------------------------------------------------------- audio

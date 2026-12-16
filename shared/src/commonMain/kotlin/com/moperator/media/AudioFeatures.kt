@@ -31,8 +31,7 @@ class AudioFeatures(
                 slice.category = Analyzer.classify(pcm, slice.start, slice.end).category
                 if (slice.sound?.category != slice.category) slice.sound = null
             } else if (slice.sound == null || slice === edited) {
-                val time = (slice.start + minOf(slice.length / 2, SR / 2)).toFloat() / SR
-                val frame = ((time - soundOffset) / 0.4875f).toInt().coerceIn(sounds.indices)
+                val frame = slice.soundFrame(sounds.indices, soundOffset)
                 slice.sound = sounds[frame]
                 slice.category = sounds[frame].category
             }
@@ -76,4 +75,10 @@ class AudioFeatures(
         slices.forEachIndexed { i, slice -> slice?.pitched = scores[i] > threshold }
         if (slices.none { it?.pitched == true }) slices.firstOrNull { it != null && it.length > 0 }?.pitched = true
     }
+}
+
+// Slice coordinates always use the playback clock, including high-rate sources.
+internal fun Slice.soundFrame(frames: IntRange, offset: Float = 0f): Int {
+    val time = (start + minOf(length * 0.5f, SR * 0.5f)) / SR - offset
+    return frames.minBy { abs(time - (it * 7800 + 3900) / 16000f) }
 }

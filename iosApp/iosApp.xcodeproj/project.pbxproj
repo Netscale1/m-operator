@@ -8,6 +8,7 @@
 /* Begin PBXBuildFile section */
 		3EB565EB665AAA82867702EB /* iOSApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 23FB0C8DAFD6C301574FFC8A /* iOSApp.swift */; };
 		9461DCDDDD6C6E3296E5F356 /* sound-events.tflite in Resources */ = {isa = PBXBuildFile; fileRef = 97BFF822C334B088654F0483 /* sound-events.tflite */; };
+		02B570B70F4CA78C5E5D6501 /* drum-family.bin in Resources */ = {isa = PBXBuildFile; fileRef = 02B570B70F4CA78C5E5D6502 /* drum-family.bin */; };
 		1DDDF609E0D548AA8779AB2E /* sound-events-labels.txt in Resources */ = {isa = PBXBuildFile; fileRef = 03D48B9BDC08AC4F19D83483 /* sound-events-labels.txt */; };
 		C79484EA7AE4F4CA0C142459 /* FFMPEG-LICENSE.txt in Resources */ = {isa = PBXBuildFile; fileRef = 2854524AB276436BAA257BC5 /* FFMPEG-LICENSE.txt */; };
 		63C24823D7D287FC76EFC12A /* FFMPEG-NOTICE.txt in Resources */ = {isa = PBXBuildFile; fileRef = 9CA79BFC39E279DA9ABE45A9 /* FFMPEG-NOTICE.txt */; };
@@ -29,6 +30,7 @@
 		23FB0C8DAFD6C301574FFC8A /* iOSApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = iOSApp.swift; sourceTree = "<group>"; };
 		70D2713212DD586FF8435327 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		97BFF822C334B088654F0483 /* sound-events.tflite */ = {isa = PBXFileReference; lastKnownFileType = file; path = "sound-events.tflite"; sourceTree = "<group>"; };
+		02B570B70F4CA78C5E5D6502 /* drum-family.bin */ = {isa = PBXFileReference; lastKnownFileType = file; path = "drum-family.bin"; sourceTree = "<group>"; };
 		03D48B9BDC08AC4F19D83483 /* sound-events-labels.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "sound-events-labels.txt"; sourceTree = "<group>"; };
 		2854524AB276436BAA257BC5 /* FFMPEG-LICENSE.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "FFMPEG-LICENSE.txt"; sourceTree = "<group>"; };
 		9CA79BFC39E279DA9ABE45A9 /* FFMPEG-NOTICE.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "FFMPEG-NOTICE.txt"; sourceTree = "<group>"; };
@@ -85,6 +87,7 @@
 			isa = PBXGroup;
 			children = (
 				97BFF822C334B088654F0483 /* sound-events.tflite */,
+				02B570B70F4CA78C5E5D6502 /* drum-family.bin */,
 				03D48B9BDC08AC4F19D83483 /* sound-events-labels.txt */,
 				2854524AB276436BAA257BC5 /* FFMPEG-LICENSE.txt */,
 				9CA79BFC39E279DA9ABE45A9 /* FFMPEG-NOTICE.txt */,
@@ -166,6 +169,7 @@
 				953A4248F726800C3C105868 /* DroidSansMono.ttf in Resources */,
 				28E8913084893CD642E44DC5 /* Roboto-Regular.ttf in Resources */,
 				9461DCDDDD6C6E3296E5F356 /* sound-events.tflite in Resources */,
+				02B570B70F4CA78C5E5D6501 /* drum-family.bin in Resources */,
 				1DDDF609E0D548AA8779AB2E /* sound-events-labels.txt in Resources */,
 				C79484EA7AE4F4CA0C142459 /* FFMPEG-LICENSE.txt in Resources */,
 				63C24823D7D287FC76EFC12A /* FFMPEG-NOTICE.txt in Resources */,
