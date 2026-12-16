@@ -35,6 +35,7 @@ import com.moperator.media.Slice
 import com.moperator.video.VideoClock
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -828,6 +829,10 @@ class AppState(
         scope.launch(Dispatchers.IO) { store.saveMeta(clip) }
     }
 
+    internal var animateImport: ((AutoReveal) -> Job?)? = null
+    internal var autoReveal by mutableStateOf<AutoReveal?>(null)
+        private set
+
     /** Slices a recorded or imported video and loads it onto track [t]. */
     fun ingest(file: File, t: Int) {
         track = t
@@ -835,15 +840,19 @@ class AppState(
         busyProgress = 0f
         scope.launch {
             var imported: Clip? = null
+            var animation: Job? = null
+            var generated = false
             try {
                 val id = "c${currentTimeMillis()}"
-                val clip = withContext(Dispatchers.Default) {
-                    Analyzer.analyze(file, id, "CLIP ${t + 1}") { p, label ->
+                val automatic = autoGenerate
+                val result = withContext(Dispatchers.Default) {
+                    Analyzer.prepareImport(file, id, "CLIP ${t + 1}", automatic) { p, label ->
                         ensureActive()
                         busyProgress = p
                         busy = label
-                    }.also { imported = it }
+                    }.also { imported = it.clip }
                 }
+                val clip = result.clip
                 withContext(Dispatchers.IO) { store.save(clip) }
                 val tr = song.tracks[t]
                 // The demo groove belongs to the demo kit: it must not keep playing the new sample.
@@ -851,24 +860,33 @@ class AppState(
                 tr.clip = clip
                 tr.clipId = id
                 padSel[t] = clip.firstSlice()
-                val tonal = autoGenerate && clip.mostlyMelodic
+                val tonal = result.preferKeys
                 tr.mode = if (tonal) MODE_KEYS else MODE_SLICE
                 tr.root = clip.slices.indexOfFirst { it?.pitched == true && it.length > 0 }.takeIf { it >= 0 } ?: clip.firstSlice()
                 tr.tune = 0.5f
-                if (autoGenerate) {
+                if (automatic) {
                     busyProgress = 0.9f
                     busy = "GENERATING PATTERNS"
                     generatePatterns(t, clip, tonal)
+                    generated = true
+                    animateImport?.let { play ->
+                        val reveal = AutoReveal(t, clip, song.steps[0][t], tonal)
+                        animation = play(reveal)
+                        if (animation != null) autoReveal = reveal
+                    }
                 }
                 withContext(Dispatchers.IO) { saveProject() }
                 fxPanel = false
-
-                openPreview()
+                // Saving and presentation overlap. Never start playback for a dismissed screen.
+                animation?.join()
+                if (!generated || (animateImport != null && animation?.isCancelled != true)) openPreview()
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
                 error = "Could not read that video (${e::class.simpleName})"
             } finally {
+                animation?.cancel()
+                autoReveal = null
                 (imported?.frames as? com.moperator.media.StoredFrames)?.discardTemporary()
                 file.delete()
                 busy = null

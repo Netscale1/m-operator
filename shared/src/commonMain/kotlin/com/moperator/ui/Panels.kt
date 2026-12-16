@@ -70,7 +70,7 @@ fun DrawScope.ring(c: Offset, r: Float, color: Color, label: String) {
     drawLabel(label, c.x, c.y + r * 0.27f, r * 0.78f, INK, PaintAlign.CENTER, bold = true)
 }
 
-private fun DrawScope.gridLines(cols: Int, rows: Int, color: Color = Color(0xFF08080C), width: Float = 2f) {
+internal fun DrawScope.gridLines(cols: Int, rows: Int, color: Color = Color(0xFF08080C), width: Float = 2f) {
     for (i in 1 until cols) drawLine(color, Offset(size.width * i / cols, 0f), Offset(size.width * i / cols, size.height), width)
     for (i in 1 until rows) drawLine(color, Offset(0f, size.height * i / rows), Offset(size.width, size.height * i / rows), width)
 }

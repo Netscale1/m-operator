@@ -38,6 +38,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
@@ -68,6 +69,7 @@ private val CARD = RoundedCornerShape(18.dp)
 
 @Composable
 fun MainScreen(state: AppState) {
+    BindAutoReveal(state)
     val renderer = androidx.compose.runtime.remember(state) { com.moperator.video.VideoRenderer() }
     androidx.compose.runtime.DisposableEffect(renderer) { onDispose { renderer.close() } }
     LaunchedEffect(Unit) {
@@ -126,7 +128,10 @@ fun MainScreen(state: AppState) {
             }
             @Composable fun LowerPanel() {
                 BoxWithAspect(Modifier.width(panelWidth).anchor(state, "lower")) {
-                    CardRow(lower, pageInset, nestedLayers = true, reach = reach) { page ->
+                    val reveal = state.autoReveal
+                    if (reveal != null) {
+                        Box(Modifier.fillMaxSize().padding(horizontal = pageInset)) { RevealGrid(reveal) }
+                    } else CardRow(lower, pageInset, nestedLayers = true, reach = reach) { page ->
                         if (page == 1) {
                             TrackPanels(if (state.edit) 1 else 0, count = 2) { panel, active ->
                                 XyPage(state, interactive = active, editing = panel == 1)
@@ -535,11 +540,16 @@ private fun Overlays(state: AppState, upperPage: Int, lowerPage: Int, renderer: 
             Box(Modifier.fillMaxSize().pointerInput(Unit) {}) {
                 if (u != null) {
                     val dens = androidx.compose.ui.platform.LocalDensity.current
-                    val frac = state.busyProgress.coerceIn(0.03f, 1f)
+                    val reveal = state.autoReveal
+                    val frac = if (reveal != null) 1f else state.busyProgress.coerceIn(0.03f, 1f)
                     Box(
                         Modifier
                             .offset { androidx.compose.ui.unit.IntOffset((u.left + 37.3f * dens.density).toInt(), (u.top + u.height * 0.406f).toInt()) }
                             .size(with(dens) { ((u.width - 74.6f * dens.density) * frac).toDp() }, with(dens) { (u.height * 0.19f).toDp() })
+                            .drawWithContent {
+                                if (reveal == null) drawContent()
+                                else clipRect(right = size.width * reveal.progress) { this@drawWithContent.drawContent() }
+                            }
                             .clip(androidx.compose.foundation.shape.RoundedCornerShape(topEnd = 3.dp, bottomEnd = 3.dp))
                             .background(Color(0xFF0F5A40))
                     ) {
