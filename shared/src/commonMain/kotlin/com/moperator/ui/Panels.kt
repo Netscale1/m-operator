@@ -650,6 +650,7 @@ private fun Modifier.stepGesture(state: AppState, k: Int): Modifier = pointerInp
     awaitEachGesture {
         val down = awaitFirstDown(requireUnconsumed = false)
         down.consume()
+        state.holdPattern(true)
         val lane = state.song.steps[state.pattern][state.track]
         val before = state.stepDown(k)
         val initialMask = lane[k]
@@ -680,6 +681,7 @@ private fun Modifier.stepGesture(state: AppState, k: Int): Modifier = pointerInp
             }
         } finally {
             if (!completed) { lane[k] = before; state.bump() }
+            state.holdPattern(false)
         }
     }
 }
@@ -732,7 +734,8 @@ fun XyPage(state: AppState, track: Int = state.xyTrack, interactive: Boolean = t
     CardCanvas(
         Modifier
             .fillMaxSize()
-            .pointerInput(editing, track, state.pattern, interactive) {
+            // Live touches ignore the pattern, so a chain moving on must not cancel a held finger.
+            .pointerInput(editing, track, if (editing) state.pattern else -1, interactive) {
                 if (!interactive) return@pointerInput
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
@@ -740,6 +743,7 @@ fun XyPage(state: AppState, track: Int = state.xyTrack, interactive: Boolean = t
                     if (editing && (down.position.x / size.width !in .1f.. .9f ||
                             down.position.y / size.height - axis * .5f !in .05f.. .45f)) return@awaitEachGesture
                     down.consume()
+                    if (editing) state.holdPattern(true)
                     val lane = state.song.xySteps[state.pattern][track]
                     val before = if (editing) lane.copyOf() else null
                     var completed = false
@@ -777,6 +781,7 @@ fun XyPage(state: AppState, track: Int = state.xyTrack, interactive: Boolean = t
                         }
                     } finally {
                         if (!completed && before != null) { before.copyInto(lane); state.bump() }
+                        if (editing) state.holdPattern(false)
                         touch = null
                         state.xyRelease()
                     }
@@ -918,6 +923,7 @@ private fun Modifier.fxStepGesture(state: AppState, k: Int): Modifier =
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false)
             down.consume()
+            state.holdPattern(true)
             val lane = state.song.fxSteps[state.pattern]
             val before = lane[k]
             val initial = if (before == 0) state.fxSelected else before.countTrailingZeroBits()
@@ -949,6 +955,7 @@ private fun Modifier.fxStepGesture(state: AppState, k: Int): Modifier =
                 }
             } finally {
                 if (!completed) set(before)
+                state.holdPattern(false)
             }
         }
     }

@@ -149,13 +149,21 @@ class AppState(
         val s = if (engine.playing) engine.uiStep else -1
         if (s != step) step = s
         val p = engine.currentPattern
-        if (!copyMode && p != pattern) pattern = p
+        // A finger editing steps keeps its pattern on screen; the view catches up once it lifts.
+        if (!copyMode && editHolds == 0 && p != pattern) pattern = p
         val position = if (engine.playing) engine.chainPos else 0
         if (linkPosition != position) linkPosition = position
     }
 
     fun bump() {
         version++
+    }
+
+    /** Fingers currently editing steps in EDIT. While any is down, the view stays on its pattern. */
+    private var editHolds = 0
+
+    fun holdPattern(held: Boolean) {
+        editHolds = (editHolds + if (held) 1 else -1).coerceAtLeast(0)
     }
 
 
