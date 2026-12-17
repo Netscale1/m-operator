@@ -54,7 +54,8 @@ private class Housing(val top: Float, val bottom: Float, val width: Float)
  * Measured from each model's masked screenshot in the simulator. Models sharing a body share a housing:
  * the 393/430 pt Dynamic Island phones (14 Pro to 16 Plus; 1 px wider at 430 pt), the 402/440 pt ones
  * (16 Pro, 17 series), the notch of the iPhone 14 body (13, 14, 16e, 17e) and the 13 mini's, whose 1080 px
- * screen shows 375 pt (2.88 px per point).
+ * screen shows 375 pt (2.88 px per point). The older notches (XS to 12 Pro Max) come from the screen masks
+ * of Xcode's simulator device types: their depth and their width halfway down.
  */
 private val housings: Map<String, Housing> = run {
     val island59 = Housing(11.33f, 48f, 125f)
@@ -66,7 +67,15 @@ private val housings: Map<String, Housing> = run {
         listOf("iPhone17,1", "iPhone17,2", "iPhone18,1", "iPhone18,2", "iPhone18,3").associateWith { island62 } +
         ("iPhone18,4" to Housing(20f, 56.67f, 125.33f)) +
         listOf("iPhone14,2", "iPhone14,3", "iPhone14,5", "iPhone14,7", "iPhone14,8", "iPhone17,5", "iPhone18,5").associateWith { notch } +
-        ("iPhone14,4" to Housing(0f, 37.5f, 172.22f))
+        ("iPhone14,4" to Housing(0f, 37.5f, 172.22f)) +
+        // XS and 11 Pro; XS Max and 11 Pro Max; XR and 11
+        listOf("iPhone11,2", "iPhone12,3").associateWith { Housing(0f, 30f, 206.33f) } +
+        listOf("iPhone11,4", "iPhone11,6", "iPhone12,5").associateWith { Housing(0f, 30f, 206.67f) } +
+        listOf("iPhone11,8", "iPhone12,1").associateWith { Housing(0f, 33f, 227f) } +
+        // 12 mini; 12 and 12 Pro; 12 Pro Max
+        ("iPhone13,1" to Housing(0f, 34.33f, 224.33f)) +
+        listOf("iPhone13,2", "iPhone13,3").associateWith { Housing(0f, 32f, 208f) } +
+        ("iPhone13,4" to Housing(0f, 32f, 207.33f))
 }
 
 /** The hardware model, such as "iPhone18,1"; the simulator reports the one it simulates. */
