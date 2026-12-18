@@ -727,6 +727,9 @@ private fun DrawScope.keypadCell(state: AppState, t: Int, k: Int, x: Float, y: F
 
 }
 
+/** The XY range ends 1/16 of the card inside each edge, so its extremes can be reached without the border. */
+private const val XY_INSET = .0625f
+
 /** Track XY controls pitch/filter; FX XY selects the video. EDIT exposes both axes per step. */
 @Composable
 fun XyPage(state: AppState, track: Int = state.xyTrack, interactive: Boolean = true, editing: Boolean = state.edit) {
@@ -766,8 +769,10 @@ fun XyPage(state: AppState, track: Int = state.xyTrack, interactive: Boolean = t
                             state.xyEdit(st, axis, value.coerceIn(0f, 1f))
                             return
                         }
-                        touch = p
-                        state.xyTouch((p.x / size.width).coerceIn(0f, 1f), 1f - (p.y / size.height).coerceIn(0f, 1f))
+                        val x = ((p.x / size.width - XY_INSET) / (1f - 2f * XY_INSET)).coerceIn(0f, 1f)
+                        val y = 1f - ((p.y / size.height - XY_INSET) / (1f - 2f * XY_INSET)).coerceIn(0f, 1f)
+                        touch = Offset(x, y)
+                        state.xyTouch(x, y)
                     }
                     try {
                         at(down.position)
@@ -787,7 +792,7 @@ fun XyPage(state: AppState, track: Int = state.xyTrack, interactive: Boolean = t
                     }
                 }
             },
-        background = Color(0xFFDED4CD),
+        background = if (editing) Color(0xFFDFCDC6) else Color(0xFFDED4CD),
     ) { layer ->
         if (editing || layer == 2) state.frame
         val w = size.width
@@ -816,8 +821,9 @@ fun XyPage(state: AppState, track: Int = state.xyTrack, interactive: Boolean = t
             return@CardCanvas
         }
         if (layer != 2) return@CardCanvas
-        fun posOf(v: Int) = Offset(w * xyX(v), h * (1f - xyY(v)))
-        touch?.let { drawCircle(Color(0xFF000005).copy(alpha = 0.55f), w * 0.056f, it) }
+        fun posOf(x: Float, y: Float) = Offset(w * (XY_INSET + (1f - 2f * XY_INSET) * x), h * (XY_INSET + (1f - 2f * XY_INSET) * (1f - y)))
+        fun posOf(v: Int) = posOf(xyX(v), xyY(v))
+        touch?.let { drawCircle(Color(0xFF000005).copy(alpha = 0.55f), w * 0.056f, posOf(it.x, it.y)) }
         val now = state.engine.xyNow[track]
         if (touch == null && now >= 0) {
             // automation playing back: a ghost finger
