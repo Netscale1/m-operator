@@ -218,6 +218,9 @@ internal fun CardCanvas(modifier: Modifier, background: Color, layers: Int = 3, 
                     rotationZ = -motion.angle * (layer - 1.5f) * (motion.focus + hidden)
                 }
             }) {
+                // On iOS a modulated layer keeps the alpha it was recorded with. Reading the fade here
+                // records it again on every step, or static artwork stays as faint as its first frame.
+                if (hidden >= 1f) return@Canvas
                 val outline = Path().apply { addRoundRect(RoundRect(0f, 0f, size.width, size.height, CornerRadius(size.width * .0625f))) }
                 drawRoundRect(tint, cornerRadius = CornerRadius(size.width * .0625f), blendMode = BlendMode.Multiply)
                 drawRoundRect(Color.White.copy(alpha = .25f), cornerRadius = CornerRadius(size.width * .0625f), style = Stroke(size.width / 600))
