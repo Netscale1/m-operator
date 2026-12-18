@@ -6,7 +6,7 @@
 
 M-Operator is an open-source sampler for Android and iOS, written in Kotlin Multiplatform with Compose. The two apps share almost all of their code. Turn a short video into playable pads, arrange a beat, and export a video. Sound classification runs offline using standard YAMNet.
 
-**[Download M-Operator for Android](https://github.com/Netscale1/m-operator/releases/tag/v2.5.8)**. Requires Android 10 or later. If you already have a previous version of the app installed, simply install the update over it to keep your projects.
+**[Download M-Operator for Android](https://github.com/Netscale1/m-operator/releases/tag/v2.5.9)**. Requires Android 10 or later. If you already have a previous version of the app installed, simply install the update over it to keep your projects.
 
 **iOS:** requires iOS 18.5 or later. Releases contain only the Android APK, so build the iOS app on a Mac with Xcode as described in the [build instructions](BUILDING.md#build-the-ios-app).
 
