@@ -3,6 +3,8 @@ package com.moperator
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
+import android.content.pm.ActivityInfo
+import android.content.res.Configuration
 import android.graphics.Rect
 import android.os.Bundle
 import android.view.WindowManager
@@ -15,7 +17,15 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import androidx.window.layout.FoldingFeature
+import androidx.window.layout.WindowInfoTracker
+import com.moperator.ui.Fold
+import com.moperator.ui.LocalFold
 import com.moperator.audio.Engine
 import com.moperator.audio.Song
 import com.moperator.media.ClipStore
@@ -45,8 +55,33 @@ class MainActivity : ComponentActivity() {
             .build()
     }
 
+    private val fold = mutableStateOf<Fold?>(null)
+
+    /** Phones and the outer screen of a foldable stay upright; tablets and open foldables turn freely. */
+    private fun applyOrientation(config: Configuration) {
+        val wanted = if (config.smallestScreenWidthDp < 600) ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+            else ActivityInfo.SCREEN_ORIENTATION_FULL_USER
+        if (requestedOrientation != wanted) requestedOrientation = wanted
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        applyOrientation(newConfig)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        applyOrientation(resources.configuration)
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                WindowInfoTracker.getOrCreate(this@MainActivity).windowLayoutInfo(this@MainActivity).collect { info ->
+                    // Only a horizontal hinge bent part way, as on a table, changes the layout.
+                    fold.value = info.displayFeatures.filterIsInstance<FoldingFeature>().firstOrNull {
+                        it.state == FoldingFeature.State.HALF_OPENED && it.orientation == FoldingFeature.Orientation.HORIZONTAL
+                    }?.let { Fold(it.bounds.top.toFloat(), it.bounds.bottom.toFloat()) }
+                }
+            }
+        }
         com.moperator.platform.Assets.manager = assets
         com.moperator.export.Gallery.context = applicationContext
         com.moperator.ui.loadCanvasFont()
@@ -73,7 +108,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             // Keep the current screen and transport unchanged on system Back.
             BackHandler {}
-            com.moperator.ui.App(state)
+            CompositionLocalProvider(LocalFold provides fold.value) { com.moperator.ui.App(state) }
         }
     }
 
