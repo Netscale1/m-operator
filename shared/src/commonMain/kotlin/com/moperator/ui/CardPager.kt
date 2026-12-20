@@ -61,6 +61,8 @@ import kotlin.random.Random
 @Stable
 class CardPager(val count: Int, start: Int = 0) {
     var current by mutableIntStateOf(start.coerceIn(0, count - 1)); private set
+    /** The first page that can be shown; a layout that keeps the earlier pages on screen raises it. */
+    var first by mutableIntStateOf(0)
     var offset by mutableFloatStateOf(current.toFloat()); private set
     internal val cards = List(count) { CardMotion(this, it) }
     private var velocity = 0f
@@ -74,7 +76,7 @@ class CardPager(val count: Int, start: Int = 0) {
     val moving get() = !dragging && (inertia || offset != current.toFloat() || velocity != 0f)
 
     fun goTo(page: Int) {
-        current = page.coerceIn(0, count - 1)
+        current = page.coerceIn(first, count - 1)
         dragging = false
         inertia = false
     }
@@ -88,7 +90,7 @@ class CardPager(val count: Int, start: Int = 0) {
         inertia = false
         velocity = 0f
         val before = offset
-        offset = (offset + delta).coerceIn(0f, (count - 1).toFloat())
+        offset = (offset + delta).coerceIn(first.toFloat(), (count - 1).toFloat())
         dragVelocity = offset - before
         current = round(offset).toInt()
     }
@@ -102,7 +104,7 @@ class CardPager(val count: Int, start: Int = 0) {
         inertia = !cancelled
         val moved = offset - dragStart
         target = if (!cancelled && abs(velocity) > FLING_VELOCITY && abs(moved) > FLING_DISTANCE && (velocity > 0) == (moved > 0))
-            (if (velocity > 0) ceil(offset) else floor(offset)).toInt().coerceIn(0, count - 1) else -1
+            (if (velocity > 0) ceil(offset) else floor(offset)).toInt().coerceIn(first, count - 1) else -1
         current = if (target >= 0) target else round(offset).toInt()
     }
 
@@ -113,7 +115,7 @@ class CardPager(val count: Int, start: Int = 0) {
         if (moving) {
             if (inertia) {
                 dragVelocity *= .75f
-                offset = (offset + dragVelocity).coerceIn(0f, (count - 1).toFloat())
+                offset = (offset + dragVelocity).coerceIn(first.toFloat(), (count - 1).toFloat())
                 if (abs(dragVelocity) < .01f) {
                     inertia = false
                     current = if (target >= 0) target else round(offset).toInt()
@@ -266,7 +268,7 @@ internal fun CardRow(
                 val along = if (vertical) at.y else at.x
                 val band = grab(pager.current).let { if (it == Dp.Infinity) length else it.toPx() }
                 val end = length - insetPx
-                band > 0f && (along in insetPx..minOf(insetPx + band, end) && pager.current > 0 ||
+                band > 0f && (along in insetPx..minOf(insetPx + band, end) && pager.current > pager.first ||
                     along in maxOf(end - band, insetPx)..end && pager.current < pager.count - 1)
             }
         }.pointerInput(pager, pitch, insetPx, vertical) {
@@ -275,7 +277,7 @@ internal fun CardRow(
                 if (vertical) at.y in insetPx..size.height - insetPx else at.x in insetPx..size.width - insetPx
             }
         }) {
-            for (page in 0 until pager.count) {
+            for (page in pager.first until pager.count) {
                 val motion = pager.cards[page]
                 Box(Modifier.fillMaxSize().padding(horizontal = inset, vertical = if (vertical) inset else 0.dp)
                     .graphicsLayer {
@@ -295,7 +297,7 @@ internal fun CardRow(
                     .align(if (direction < 0) Alignment.CenterStart else Alignment.CenterEnd)
                     .offset(x = reach * direction))
                 .semantics {
-                    if (pager.current + direction in 0 until pager.count) {
+                    if (pager.current + direction in pager.first until pager.count) {
                         contentDescription = if (direction < 0) "Previous panel" else "Next panel"
                         onClick { pager.neighbour(direction); true }
                     }

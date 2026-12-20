@@ -48,7 +48,7 @@ private fun Modifier.placeAt(x: Float, y: Float, ax: Float, ay: Float) = layout 
     }
 }
 
-internal class Tag(val key: String, val text: String, val color: Color, val fx: Float, val fy: Float, val ax: Float, val ay: Float, val dx: Float = 0f, val dy: Float = 0f, val arrow: Int = 0, val dark: Boolean = false)
+internal data class Tag(val key: String, val text: String, val color: Color, val fx: Float, val fy: Float, val ax: Float, val ay: Float, val dx: Float = 0f, val dy: Float = 0f, val arrow: Int = 0, val dark: Boolean = false)
 
 /** An arrow head, 0 up, 1 down, 2 left, 3 right, in [color]. */
 /** Move only the pointer, keeping the caption and its hit area stationary. */
@@ -95,6 +95,19 @@ internal fun Arrow(dir: Int, color: Color, big: Boolean = false, periodMs: Int =
  * it does. Tap anywhere to close; the TUTORIAL tab opens the longer text guide.
  */
 internal fun guideTags(state: AppState, upperPage: Int, lowerPage: Int): List<Tag> {
+    // On large screens the video and the XY pad have cards of their own beside the upper card and the keypad.
+    if (state.anchors["video"] != null && state.anchors["xy"] != null) {
+        val video = cardTags(state, 0, 0).filter { it.key == "upper" }.map { it.copy(key = "video") }
+        val xy = cardTags(state, upperPage, 1).filter { it.key == "lower" }.map { it.copy(key = "xy") }
+        // Nothing waits beside the video or the keypad here, so their swipe hints go.
+        return (cardTags(state, upperPage, 0) + video + xy).filterNot {
+            it.text == "MORE TOOLS" && (it.key == "video" || it.key == "lower")
+        }
+    }
+    return cardTags(state, upperPage, lowerPage)
+}
+
+private fun cardTags(state: AppState, upperPage: Int, lowerPage: Int): List<Tag> {
     fun hint(key: String, text: String, x: Float, y: Float, color: Color = NAVY, arrow: Int = 0, dark: Boolean = false) =
         Tag(key, text, color, x, y, .5f, .5f, arrow = arrow, dark = dark)
     val green = Color(Pal.GREEN)
@@ -162,7 +175,7 @@ fun GuideOverlay(state: AppState, upperPage: Int, lowerPage: Int) {
     ) {
         for (t in tags) {
             val anchor = state.anchors[t.key] ?: continue
-            val r = if (t.key == "upper" || t.key == "lower") Rect(anchor.left + anchor.width / 12, anchor.top, anchor.right - anchor.width / 12, anchor.bottom) else anchor
+            val r = if (t.key == "upper" || t.key == "lower" || t.key == "video" || t.key == "xy") Rect(anchor.left + anchor.width / 12, anchor.top, anchor.right - anchor.width / 12, anchor.bottom) else anchor
             val x = r.left + r.width * t.fx + t.dx * d
             val y = r.top + r.height * t.fy + t.dy * d
             val box: @Composable () -> Unit = {

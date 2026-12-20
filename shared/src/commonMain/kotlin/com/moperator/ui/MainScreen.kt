@@ -59,6 +59,8 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
+import androidx.compose.foundation.layout.requiredWidth
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -90,6 +92,7 @@ fun MainScreen(state: AppState) {
 
         var origin by androidx.compose.runtime.remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
         var verticalCards by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+        var deskLayout by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
         BoxWithConstraints(Modifier.fillMaxSize().mainPadding().onGloballyPositioned { origin = it.positionInWindow().y }) {
             val density = androidx.compose.ui.platform.LocalDensity.current
             val baseWidth = maxWidth.coerceAtMost(520.dp)
@@ -103,8 +106,11 @@ fun MainScreen(state: AppState) {
             // A landscape or nearly square window (an open foldable), or one too short for two stacked cards,
             // puts them side by side. Their cards then move up and down, with the transport under the upper
             // card and the tracks under the keypad. Keep four 48dp pads across each card.
-            val columns = fold != null || maxWidth >= 472.8.dp && (maxWidth >= maxHeight * .8f || stackedHeight < 192.dp)
-            androidx.compose.runtime.SideEffect { verticalCards = columns }
+            // A tablet or an open foldable lays out every card it has room for at once: the video, the upper
+            // card, the keypad and the XY pad, each as large as the window allows.
+            val desk = fold == null && minOf(maxWidth, maxHeight) >= 600.dp
+            val columns = !desk && (fold != null || maxWidth >= 472.8.dp && (maxWidth >= maxHeight * .8f || stackedHeight < 192.dp))
+            androidx.compose.runtime.SideEffect { verticalCards = columns; deskLayout = desk }
             @Composable fun UpperLabel(width: Dp) {
                 // In columns the neighbouring titles would land on the other column.
                 Box(Modifier.width(width).height(30.3.dp).then(if (columns) Modifier.clipToBounds() else Modifier)) {
@@ -150,32 +156,12 @@ fun MainScreen(state: AppState) {
                     if (reveal != null) {
                         Box(Modifier.fillMaxSize().padding(panel / 12)) { RevealGrid(reveal) }
                     } else CardRow(lower, panel / 12, nestedLayers = true, reach = reach, vertical = columns) { page ->
-                        if (page == 1) {
-                            TrackPanels(if (state.edit) 1 else 0, count = 2) { panel, active ->
-                                XyPage(state, interactive = active, editing = panel == 1)
-                            }
-                        } else {
-                            state.version
-                            val keypad = state.track * 2 + if (state.melodic) 1 else 0
-                            // Keep the outgoing artwork independent of the new EDIT/SLICES state.
-                            val selected = when {
-                                state.fxPanel && state.edit -> FX_PANEL + 1
-                                state.fxPanel -> FX_PANEL
-                                state.edit && !sliceEdit -> keypad + KEYPADS
-                                else -> keypad
-                            }
-                            TrackPanels(selected, count = FX_PANEL + 2) { panel, active ->
-                                if (panel >= FX_PANEL) FxPage(state, active, editing = panel == FX_PANEL + 1)
-                                else KeypadPage(
-                                    state, (panel % KEYPADS) / 2, active, melodic = panel % 2 == 1,
-                                    editingSteps = panel >= KEYPADS, sliceEdit = sliceEdit,
-                                )
-                            }
-                        }
+                        if (page == 1) XyCard(state) else KeypadCard(state, sliceEdit)
                     }
                 }
             }
-            if (columns) {
+            if (desk) Desk(state, renderer, upper, lower, sliceEdit, maxWidth, maxHeight)
+            else if (columns) {
                 val areaTop = fold?.second ?: 0.dp
                 val areaHeight = maxHeight - areaTop
                 // The margins grow from nothing at the narrowest window that takes two 48dp-pad cards.
@@ -243,14 +229,14 @@ fun MainScreen(state: AppState) {
         }
 
         state.version
-        val uAnchor = state.anchors["upper"]
-        if (upper.offset < 1.25f && state.emptyTrack && uAnchor != null) {
+        val uAnchor = if (deskLayout) state.anchors["video"] else state.anchors["upper"]
+        if ((deskLayout || upper.offset < 1.25f) && state.emptyTrack && uAnchor != null) {
             val start = androidx.compose.runtime.remember { nanoTime() }
             val unit = uAnchor.width * (5f / 6) / 1200
             val left = uAnchor.left + uAnchor.width / 12
             fun phase() = ((state.frame - start).coerceAtLeast(0L) % 1_000_000_000L) / 1_000_000_000f
             Box(Modifier.fillMaxSize().graphicsLayer {
-                val shift = -upper.offset * unit * 1200 * CardPager.PITCH
+                val shift = if (deskLayout) 0f else -upper.offset * unit * 1200 * CardPager.PITCH
                 if (verticalCards) translationY = shift else translationX = shift
             }) {
                 Canvas(Modifier.fillMaxSize()) {
@@ -289,6 +275,154 @@ fun MainScreen(state: AppState) {
 }
 
 @Composable
+private fun KeypadCard(state: AppState, sliceEdit: Boolean) {
+    state.version
+    val keypad = state.track * 2 + if (state.melodic) 1 else 0
+    // Keep the outgoing artwork independent of the new EDIT/SLICES state.
+    val selected = when {
+        state.fxPanel && state.edit -> FX_PANEL + 1
+        state.fxPanel -> FX_PANEL
+        state.edit && !sliceEdit -> keypad + KEYPADS
+        else -> keypad
+    }
+    TrackPanels(selected, count = FX_PANEL + 2) { panel, active ->
+        if (panel >= FX_PANEL) FxPage(state, active, editing = panel == FX_PANEL + 1)
+        else KeypadPage(
+            state, (panel % KEYPADS) / 2, active, melodic = panel % 2 == 1,
+            editingSteps = panel >= KEYPADS, sliceEdit = sliceEdit,
+        )
+    }
+}
+
+@Composable
+private fun XyCard(state: AppState) {
+    TrackPanels(if (state.edit) 1 else 0, count = 2) { panel, active ->
+        XyPage(state, interactive = active, editing = panel == 1)
+    }
+}
+
+/**
+ * The layout for tablets and open foldables. Nothing hides behind a swipe except the upper cards: the video,
+ * the keypad and the XY pad stay on screen, with pattern, mixer, tempo and slices in a pager of their own.
+ * A wide window puts the video over that pager in a first column and gives the keypad and the XY pad a
+ * column each, with every bar in one row on top; a taller one makes a two by two grid between the bars.
+ */
+@Composable
+private fun Desk(
+    state: AppState, renderer: com.moperator.video.VideoRenderer, upper: CardPager, lower: CardPager,
+    sliceEdit: Boolean, width: Dp, height: Dp,
+) {
+    LaunchedEffect(Unit) {
+        upper.first = 1
+        if (upper.current == 0) upper.goTo(1)
+        lower.goTo(0)
+    }
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        onDispose {
+            upper.first = 0
+            state.anchors.remove("video")
+            state.anchors.remove("xy")
+        }
+    }
+    val upperLabel = 30.3.dp
+    val lowerLabel = 32.2.dp
+    val gap = 12.dp
+    // The upper cards sit in a cell 1.2 times as wide, whose sides show their neighbours; the fixed cards
+    // need only a narrow margin.
+    val wideBars = width >= height * 1.3f
+    val barWidth = if (wideBars) minOf(560.dp, width * .42f) else minOf(600.dp, width)
+    val barHeight = topBarHeight(barWidth, if (wideBars) 0.dp else (width - barWidth) / 2)
+    val tracksHeight = 66.dp
+    val area = height - barHeight - (if (wideBars) 0.dp else tracksHeight) - gap * 3
+    val fixed = 1.08f
+    val big: Dp
+    val small: Dp
+    if (wideBars) {
+        small = minOf((area - upperLabel * 2 - gap) / 2, width / 3.6f)
+        big = minOf(area - upperLabel - lowerLabel, (width - small * 1.2f - gap * 4) / (2 * fixed), 760.dp).coerceAtLeast(small)
+    } else {
+        small = minOf((area - upperLabel - lowerLabel - gap) / 2, (width - gap * 3) / (1.2f + fixed), 640.dp)
+        big = small
+    }
+    // The anchor spans 1.2 cards like the upper cell, so the guide finds every card the same way.
+    @Composable fun Cell(side: Dp, key: String, factor: Float = fixed, content: @Composable () -> Unit) {
+        Box(Modifier.width(side * factor).height(side), contentAlignment = Alignment.Center) {
+            Box(Modifier.requiredWidth(side * 1.2f).fillMaxHeight().anchor(state, key))
+            Box(Modifier.width(side).fillMaxHeight()) { content() }
+        }
+    }
+    @Composable fun Title(side: Dp, text: String) {
+        Box(Modifier.width(side * fixed).height(upperLabel), contentAlignment = Alignment.Center) { PageLabel(text) {} }
+    }
+    @Composable fun Video(side: Dp) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Title(side, "VIDEO")
+            Cell(side, "video") { VideoPage(state, renderer) }
+        }
+    }
+    @Composable fun Upper(side: Dp) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(Modifier.width(side * 1.2f).height(upperLabel).clipToBounds()) {
+                SlidingLabel(upper, UPPER, cap = side * 1.2f) { upper.goTo(if (upper.current + 1 < UPPER.size) upper.current + 1 else 1) }
+            }
+            Box(Modifier.width(side * 1.2f).height(side).clipToBounds().anchor(state, "upper")) {
+                CardRow(upper, side / 10, grab = { if (it == 4) 0.dp else EDGE_GRAB }) { page ->
+                    when (page) {
+                        1 -> PatternPage(state)
+                        2 -> MixerPage(state)
+                        3 -> TempoPage(state)
+                        else -> SlicePage(state)
+                    }
+                }
+            }
+        }
+    }
+    @Composable fun Keypad(side: Dp, labelAbove: Boolean) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            if (labelAbove) Spacer(Modifier.height(upperLabel))
+            Cell(side, "lower") {
+                val reveal = state.autoReveal
+                if (reveal != null) RevealGrid(reveal) else KeypadCard(state, sliceEdit)
+            }
+            Box(Modifier.width(side * fixed).height(lowerLabel).clipToBounds(), contentAlignment = Alignment.Center) {
+                Box(Modifier.requiredWidth(side * 1.2f)) { LowerLabels(state, lower, sliceEdit, cap = side * 1.2f) }
+            }
+        }
+    }
+    // Under the upper cards in the grid, the XY cell takes their width so the columns line up.
+    @Composable fun Xy(side: Dp, labelAbove: Boolean, factor: Float = fixed) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            if (labelAbove) Spacer(Modifier.height(upperLabel))
+            Cell(side, "xy", factor) { XyCard(state) }
+            Box(Modifier.width(side * factor).height(lowerLabel).padding(top = 4.dp), contentAlignment = Alignment.Center) { PageLabel("XY") {} }
+        }
+    }
+    Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+        if (wideBars) {
+            Row(Modifier.fillMaxWidth().height(barHeight), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.Bottom) {
+                TopBar(state, barWidth, barHeight)
+                Box(Modifier.width(minOf(520.dp, width * .42f))) { BottomBar(state) }
+            }
+            Spacer(Modifier.weight(1f))
+            Row(horizontalArrangement = Arrangement.spacedBy(gap), verticalAlignment = Alignment.CenterVertically) {
+                Column(verticalArrangement = Arrangement.spacedBy(gap), horizontalAlignment = Alignment.CenterHorizontally) { Video(small); Upper(small) }
+                Keypad(big, labelAbove = true)
+                Xy(big, labelAbove = true)
+            }
+            Spacer(Modifier.weight(1f))
+        } else {
+            TopBar(state, barWidth, barHeight)
+            Spacer(Modifier.weight(1f))
+            Row(horizontalArrangement = Arrangement.spacedBy(gap), verticalAlignment = Alignment.Bottom) { Video(small); Upper(small) }
+            Spacer(Modifier.height(gap))
+            Row(horizontalArrangement = Arrangement.spacedBy(gap)) { Keypad(small, labelAbove = false); Xy(small, labelAbove = false, factor = 1.2f) }
+            Spacer(Modifier.weight(1f))
+            BottomBar(state)
+        }
+    }
+}
+
+@Composable
 private fun BoxWithAspect(modifier: Modifier, content: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit) {
     BoxWithConstraints(modifier.widthIn(max = 520.dp).fillMaxWidth()) {
         Box(Modifier.fillMaxWidth().height(maxWidth * (5f / 6))) { content() }
@@ -320,8 +454,8 @@ private fun Preview(state: AppState, renderer: com.moperator.video.VideoRenderer
 
 /** The title belongs to the base sheet and follows the shared page position. */
 @Composable
-private fun SlidingLabel(pager: CardPager, names: List<String>, onClick: () -> Unit) {
-    BoxWithConstraints(Modifier.widthIn(max = 520.dp).fillMaxWidth()) {
+private fun SlidingLabel(pager: CardPager, names: List<String>, cap: Dp = 520.dp, onClick: () -> Unit) {
+    BoxWithConstraints(Modifier.widthIn(max = cap).fillMaxWidth()) {
         val density = androidx.compose.ui.platform.LocalDensity.current
         val pitch = with(density) { (maxWidth * (5f / 6)).toPx() * CardPager.PITCH }
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -494,10 +628,10 @@ internal fun androidx.compose.ui.graphics.drawscope.DrawScope.settingsIcon(ring:
 // ------------------------------------------------------------------ lower labels and bottom bar
 
 @Composable
-private fun LowerLabels(state: AppState, pager: CardPager, sliceEdit: Boolean) {
+private fun LowerLabels(state: AppState, pager: CardPager, sliceEdit: Boolean, cap: Dp = 520.dp) {
     state.version
     state.track
-    BoxWithConstraints(Modifier.widthIn(max = 520.dp).fillMaxWidth().padding(top = 4.dp)) {
+    BoxWithConstraints(Modifier.widthIn(max = cap).fillMaxWidth().padding(top = 4.dp)) {
         val density = androidx.compose.ui.platform.LocalDensity.current
         val compact = maxWidth < 340.dp
         val modeInset = if (compact) maxWidth / 12 else 40.dp
@@ -601,7 +735,8 @@ private fun Overlays(state: AppState, upperPage: Int, lowerPage: Int, renderer: 
             Box(Modifier.fillMaxSize().pointerInput(Unit) {})
         } else {
 
-            val u = state.anchors["upper"]
+            // The analysis runs over the video card, which has an anchor of its own on large screens.
+            val u = state.anchors["video"] ?: state.anchors["upper"]
             Box(Modifier.fillMaxSize().pointerInput(Unit) {}) {
                 if (u != null) {
                     val dens = androidx.compose.ui.platform.LocalDensity.current
