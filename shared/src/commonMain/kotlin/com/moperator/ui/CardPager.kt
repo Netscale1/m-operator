@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.Alignment
@@ -236,7 +238,10 @@ internal fun CardCanvas(modifier: Modifier, background: Color, layers: Int = 3, 
 }
 
 @Composable
-internal fun CardRow(pager: CardPager, inset: Dp, nestedLayers: Boolean = false, reach: Dp = 0.dp, grab: (Int) -> Dp = { 0.dp }, content: @Composable (Int) -> Unit) {
+internal fun CardRow(
+    pager: CardPager, inset: Dp, nestedLayers: Boolean = false, reach: Dp = 0.dp, grab: (Int) -> Dp = { 0.dp },
+    vertical: Boolean = false, content: @Composable (Int) -> Unit,
+) {
     LaunchedEffect(pager, nestedLayers) {
         var last = withFrameNanos { it }
         while (true) {
@@ -246,43 +251,56 @@ internal fun CardRow(pager: CardPager, inset: Dp, nestedLayers: Boolean = false,
         }
     }
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val pageW = maxWidth - inset * 2
+        // Stacked, the cards slide sideways. In two columns they move up and down, between the exposed
+        // top and bottom edges, and keep their width.
+        val pageW = (if (vertical) maxHeight else maxWidth) - inset * 2
         val density = androidx.compose.ui.platform.LocalDensity.current
         val pitch = with(density) { pageW.toPx() * CardPager.PITCH }
         val insetPx = with(density) { inset.toPx() }
-        // A sideways drag may also start on the card itself, within [grab] of its edges, where its controls
-        // have no use for it. It works in the Initial pass so it can take the gesture from them once the
-        // finger clearly moves sideways; taps and vertical drags stay with the card.
-        Box(Modifier.fillMaxSize().pointerInput(pager, pitch, insetPx) {
-            pageDrag(pager, pitch, PointerEventPass.Initial) { at ->
-                val band = grab(pager.current).let { if (it == Dp.Infinity) size.width.toFloat() else it.toPx() }
-                val left = size.width - insetPx
-                band > 0f && (at.x in insetPx..minOf(insetPx + band, left) && pager.current > 0 ||
-                    at.x in maxOf(left - band, insetPx)..left && pager.current < pager.count - 1)
+        // A drag along the pager may also start on the card itself, within [grab] of its edges, where its
+        // controls have no use for it. It works in the Initial pass so it can take the gesture from them once
+        // the finger clearly moves that way; taps and drags across stay with the card.
+        Box(Modifier.fillMaxSize().pointerInput(pager, pitch, insetPx, vertical) {
+            pageDrag(pager, pitch, PointerEventPass.Initial, vertical = vertical) { at ->
+                val length = (if (vertical) size.height else size.width).toFloat()
+                val along = if (vertical) at.y else at.x
+                val band = grab(pager.current).let { if (it == Dp.Infinity) length else it.toPx() }
+                val end = length - insetPx
+                band > 0f && (along in insetPx..minOf(insetPx + band, end) && pager.current > 0 ||
+                    along in maxOf(end - band, insetPx)..end && pager.current < pager.count - 1)
             }
-        }.pointerInput(pager, pitch, insetPx) {
+        }.pointerInput(pager, pitch, insetPx, vertical) {
             // Anywhere else on the card, a touch that no control took (blank parts of a page) can swipe too.
-            pageDrag(pager, pitch, PointerEventPass.Final, free = true) { at -> at.x in insetPx..size.width - insetPx }
+            pageDrag(pager, pitch, PointerEventPass.Final, free = true, vertical = vertical) { at ->
+                if (vertical) at.y in insetPx..size.height - insetPx else at.x in insetPx..size.width - insetPx
+            }
         }) {
             for (page in 0 until pager.count) {
                 val motion = pager.cards[page]
-                Box(Modifier.fillMaxSize().padding(horizontal = inset)
-                    .graphicsLayer { translationX = (page - pager.offset) * pitch }) {
+                Box(Modifier.fillMaxSize().padding(horizontal = inset, vertical = if (vertical) inset else 0.dp)
+                    .graphicsLayer {
+                        if (vertical) translationY = (page - pager.offset) * pitch
+                        else translationX = (page - pager.offset) * pitch
+                    }) {
                     CompositionLocalProvider(LocalCardMotion provides motion) { content(page) }
                 }
             }
             // The exposed edge selects the adjacent card without triggering its controls. In a window
             // wider than the panel the neighbour shows up to the screen edge, so [reach] extends it there.
-            for (direction in listOf(-1, 1)) Box(Modifier.fillMaxHeight().width(inset + reach)
-                .align(if (direction < 0) Alignment.CenterStart else Alignment.CenterEnd)
-                .offset(x = reach * direction)
+            for (direction in listOf(-1, 1)) Box(
+                (if (vertical) Modifier.fillMaxWidth().height(inset + reach)
+                    .align(if (direction < 0) Alignment.TopCenter else Alignment.BottomCenter)
+                    .offset(y = reach * direction)
+                else Modifier.fillMaxHeight().width(inset + reach)
+                    .align(if (direction < 0) Alignment.CenterStart else Alignment.CenterEnd)
+                    .offset(x = reach * direction))
                 .semantics {
                     if (pager.current + direction in 0 until pager.count) {
                         contentDescription = if (direction < 0) "Previous panel" else "Next panel"
                         onClick { pager.neighbour(direction); true }
                     }
-                }.pointerInput(pager, pitch) {
-                    pageDrag(pager, pitch, PointerEventPass.Main) { true }
+                }.pointerInput(pager, pitch, vertical) {
+                    pageDrag(pager, pitch, PointerEventPass.Main, vertical = vertical) { true }
                 }.pointerInput(pager, direction) {
                     detectTapGestures { pager.neighbour(direction) }
                 })
@@ -294,18 +312,24 @@ internal fun CardRow(pager: CardPager, inset: Dp, nestedLayers: Boolean = false,
 internal val EDGE_GRAB = 20.dp
 
 /**
- * Drags [pager] with a horizontal gesture that starts where [zone] allows; with [free], only where the
- * touch down reached no control. Once the finger has moved past
- * the touch slop sideways the gesture is the pager's and its events are consumed; a vertical start leaves
- * it alone. The release passes on the finger's velocity so a short flick still turns the page.
+ * Drags [pager] with a gesture along its axis (sideways, or up and down when [vertical]) that starts where
+ * [zone] allows; with [free], only where the touch down reached no control. Once the finger has moved past
+ * the touch slop along the axis the gesture is the pager's and its events are consumed; a start across the
+ * axis leaves it alone. The release passes on the finger's velocity so a short flick still turns the page.
  */
-private suspend fun PointerInputScope.pageDrag(pager: CardPager, pitch: Float, pass: PointerEventPass, free: Boolean = false, zone: (Offset) -> Boolean) {
+private suspend fun PointerInputScope.pageDrag(
+    pager: CardPager, pitch: Float, pass: PointerEventPass, free: Boolean = false, vertical: Boolean = false,
+    zone: (Offset) -> Boolean,
+) {
     awaitEachGesture {
         // [free]: only a touch down that no control consumed.
         val down = awaitFirstDown(requireUnconsumed = free, pass = pass)
         if (!zone(down.position)) return@awaitEachGesture
-        val tracker = VelocityTracker().apply { addPosition(down.uptimeMillis, down.position) }
+        val tracker = VelocityTracker().apply {
+            addPosition(down.uptimeMillis, if (vertical) Offset(down.position.y, down.position.x) else down.position)
+        }
         val slop = viewConfiguration.touchSlop
+        // Measured in the pager's own axes: x along the cards, y across them.
         var total = Offset.Zero
         var dragging = false
         var released = false
@@ -313,7 +337,7 @@ private suspend fun PointerInputScope.pageDrag(pager: CardPager, pitch: Float, p
             while (true) {
                 val change = awaitPointerEvent(pass).changes.firstOrNull { it.id == down.id } ?: break
                 if (change.isConsumed && !dragging) break
-                tracker.addPosition(change.uptimeMillis, change.position)
+                tracker.addPosition(change.uptimeMillis, if (vertical) Offset(change.position.y, change.position.x) else change.position)
                 if (!change.pressed) {
                     if (dragging) {
                         change.consume()
@@ -322,10 +346,10 @@ private suspend fun PointerInputScope.pageDrag(pager: CardPager, pitch: Float, p
                     }
                     break
                 }
-                val delta = change.positionChangeIgnoreConsumed()
+                val delta = change.positionChangeIgnoreConsumed().let { if (vertical) Offset(it.y, it.x) else it }
                 if (!dragging) {
                     total += delta
-                    // As soon as verticalDrag would claim it.
+                    // As soon as a drag across the pager would claim it.
                     if (abs(total.y) > slop / 2 && abs(total.y) >= abs(total.x)) break
                     if (abs(total.x) > slop && abs(total.x) > abs(total.y)) {
                         dragging = true

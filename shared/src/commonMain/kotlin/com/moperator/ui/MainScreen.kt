@@ -55,6 +55,10 @@ import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -84,38 +88,52 @@ fun MainScreen(state: AppState) {
 
     Box(Modifier.fillMaxSize().background(CREAM)) {
 
-        BoxWithConstraints(Modifier.fillMaxSize().mainPadding()) {
+        var origin by androidx.compose.runtime.remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
+        var verticalCards by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+        BoxWithConstraints(Modifier.fillMaxSize().mainPadding().onGloballyPositioned { origin = it.positionInWindow().y }) {
+            val density = androidx.compose.ui.platform.LocalDensity.current
             val baseWidth = maxWidth.coerceAtMost(520.dp)
             val fullBarHeight = topBarHeight(maxWidth)
             val stackedHeight = minOf(baseWidth * (5f / 6),
                 (maxHeight - fullBarHeight - 132.5.dp) / (1 + CardPager.PITCH), maxHeight / 2 - 98.2.dp)
-            // Keep four 48dp pads across each card when a short window needs another arrangement.
-            val sideBySide = stackedHeight < 192.dp && maxWidth >= 472.8.dp
-            val barWidth = if (sideBySide) baseWidth else maxWidth
-            val barHeight = topBarHeight(barWidth, (maxWidth - barWidth) / 2)
-            val fittingHeight = if (sideBySide) minOf(
-                ((maxWidth - 12.dp) / 2).coerceAtMost(520.dp) * (5f / 6), maxHeight - barHeight - 132.5.dp,
-            ) else stackedHeight
-            val scroll = fittingHeight < 192.dp
-            val panelWidth = (fittingHeight.coerceAtLeast(192.dp) * (6f / 5)).coerceAtMost(baseWidth)
-            val cardHeight = panelWidth * (5f / 6)
-            val pageInset = panelWidth / 12
-            // Side by side, each column clips its cards; stacked, the neighbours show out to the window edge.
-            val reach = if (sideBySide) 0.dp else ((maxWidth - panelWidth) / 2).coerceAtLeast(0.dp)
-            val labelTop = maxHeight / 2 - cardHeight * CardPager.PITCH - 30.3.dp
-            @Composable fun UpperLabel() {
-                Box(Modifier.width(panelWidth).height(30.3.dp)) {
+            // Half open across a horizontal fold, everything moves below the hinge, as on a laptop.
+            val fold = LocalFold.current?.let { f ->
+                with(density) { (f.top - origin).toDp() to (f.bottom - origin).toDp() }
+            }?.takeIf { (top, bottom) -> top > maxHeight / 4 && bottom < maxHeight - 240.dp }
+            // A landscape or nearly square window (an open foldable), or one too short for two stacked cards,
+            // puts them side by side. Their cards then move up and down, with the transport under the upper
+            // card and the tracks under the keypad. Keep four 48dp pads across each card.
+            val columns = fold != null || maxWidth >= 472.8.dp && (maxWidth >= maxHeight * .8f || stackedHeight < 192.dp)
+            androidx.compose.runtime.SideEffect { verticalCards = columns }
+            @Composable fun UpperLabel(width: Dp) {
+                // In columns the neighbouring titles would land on the other column.
+                Box(Modifier.width(width).height(30.3.dp).then(if (columns) Modifier.clipToBounds() else Modifier)) {
                     SlidingLabel(upper, UPPER) { upper.goTo((upper.current + 1) % UPPER.size) }
                 }
             }
-            @Composable fun LowerLabel() {
-                Box(Modifier.width(panelWidth).height(32.2.dp)) { LowerLabels(state, lower, sliceEdit) }
+            @Composable fun LowerLabel(width: Dp) {
+                Box(Modifier.width(width).height(32.2.dp).then(if (columns) Modifier.clipToBounds() else Modifier)) {
+                    LowerLabels(state, lower, sliceEdit)
+                }
             }
-            @Composable fun UpperPanel() {
-                BoxWithAspect(Modifier.width(panelWidth).anchor(state, "upper")) {
+            // [panel] is the width of a card with its exposed edges. Stacked, the card is 5/6 of it high and its
+            // neighbours show out to the window edge ([reach]). In columns the panel is square: the card keeps
+            // the same shape and size and its neighbours show above and below it, inside the panel.
+            @Composable fun CardPanel(panel: Dp, key: String, content: @Composable () -> Unit) {
+                if (!columns) BoxWithAspect(Modifier.width(panel).anchor(state, key)) { content() }
+                else Box(Modifier.size(panel).clipToBounds()) {
+                    Box(Modifier.align(Alignment.Center).width(panel).height(panel * (5f / 6)).anchor(state, key))
+                    content()
+                }
+            }
+            @Composable fun UpperPanel(panel: Dp, reach: Dp) {
+                CardPanel(panel, "upper") {
                     // The picture takes only vertical drags, so a sideways swipe anywhere on it turns the page; slice
-                    // keeps its edges for the trim handles, and the lower row's pads sound on touch.
-                    CardRow(upper, pageInset, reach = reach, grab = { when (it) { 0 -> Dp.Infinity; 4 -> 0.dp; else -> EDGE_GRAB } }) { page ->
+                    // keeps its edges for the trim handles, and the lower row's pads sound on touch. Moving up and
+                    // down, the picture keeps its drag and the cards turn from their edges.
+                    CardRow(upper, panel / 12, reach = reach, vertical = columns, grab = {
+                        when (it) { 0 -> if (columns) EDGE_GRAB else Dp.Infinity; 4 -> 0.dp; else -> EDGE_GRAB }
+                    }) { page ->
                         when (page) {
                             0 -> VideoPage(state, renderer)
                             1 -> PatternPage(state)
@@ -126,12 +144,12 @@ fun MainScreen(state: AppState) {
                     }
                 }
             }
-            @Composable fun LowerPanel() {
-                BoxWithAspect(Modifier.width(panelWidth).anchor(state, "lower")) {
+            @Composable fun LowerPanel(panel: Dp, reach: Dp) {
+                CardPanel(panel, "lower") {
                     val reveal = state.autoReveal
                     if (reveal != null) {
-                        Box(Modifier.fillMaxSize().padding(horizontal = pageInset)) { RevealGrid(reveal) }
-                    } else CardRow(lower, pageInset, nestedLayers = true, reach = reach) { page ->
+                        Box(Modifier.fillMaxSize().padding(panel / 12)) { RevealGrid(reveal) }
+                    } else CardRow(lower, panel / 12, nestedLayers = true, reach = reach, vertical = columns) { page ->
                         if (page == 1) {
                             TrackPanels(if (state.edit) 1 else 0, count = 2) { panel, active ->
                                 XyPage(state, interactive = active, editing = panel == 1)
@@ -157,26 +175,70 @@ fun MainScreen(state: AppState) {
                     }
                 }
             }
-            Column(
-                Modifier.fillMaxSize().then(if (scroll) Modifier.verticalScroll(rememberScrollState()) else Modifier),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                TopBar(state, barWidth, barHeight)
-                Spacer(Modifier.height(if (sideBySide || scroll) 4.dp else (labelTop - barHeight).coerceAtLeast(4.dp)))
-                if (sideBySide) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Column(Modifier.clipToBounds()) { UpperLabel(); UpperPanel(); Spacer(Modifier.height(32.2.dp)) }
-                        Column(Modifier.clipToBounds()) { Spacer(Modifier.height(30.3.dp)); LowerPanel(); LowerLabel() }
-                    }
-                } else {
-                    UpperLabel()
-                    UpperPanel()
-                    Spacer(Modifier.height(cardHeight * (CardPager.PITCH - 1)))
-                    LowerPanel()
-                    LowerLabel()
+            if (columns) {
+                val areaTop = fold?.second ?: 0.dp
+                val areaHeight = maxHeight - areaTop
+                // The margins grow from nothing at the narrowest window that takes two 48dp-pad cards.
+                val margin = ((maxWidth - 472.8.dp) / 6).coerceIn(0.dp, 24.dp)
+                val gap = 12.dp + margin / 2
+                val widest = ((maxWidth - gap - margin * 2) / 2).coerceAtMost(520.dp)
+                // Label, card, labels and the bar under it; the transport bar is .128 of its width high.
+                fun fits(panel: Dp) = panel + 30.3.dp + 32.2.dp + maxOf(panel * .128f, 66.dp) + 8.dp
+                var panel = widest
+                if (fits(panel) > areaHeight) panel = minOf(widest, (areaHeight - 30.3.dp - 32.2.dp - 74.dp) / 1.128f)
+                panel = panel.coerceAtLeast(minOf(230.4.dp, widest))
+                val barSlot = maxOf(panel * .128f, 66.dp)
+                val scroll = fits(panel) > areaHeight
+                if (fold != null) Canvas(Modifier.fillMaxWidth().height(fold.second - fold.first).offset(y = fold.first)) {
+                    drawLine(MUTED.copy(alpha = .5f), Offset(0f, size.height / 2), Offset(size.width, size.height / 2), 1.5.dp.toPx())
                 }
-                if (!scroll) Spacer(Modifier.weight(1f))
-                BottomBar(state)
+                Column(
+                    Modifier.fillMaxWidth().height(areaHeight).offset(y = areaTop)
+                        .then(if (scroll) Modifier.verticalScroll(rememberScrollState()) else Modifier),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            UpperLabel(panel)
+                            UpperPanel(panel, 0.dp)
+                            Spacer(Modifier.height(32.2.dp))
+                            Box(Modifier.height(barSlot), contentAlignment = Alignment.Center) {
+                                TopBar(state, panel, panel * .128f)
+                            }
+                        }
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Spacer(Modifier.height(30.3.dp))
+                            LowerPanel(panel, 0.dp)
+                            LowerLabel(panel)
+                            Box(Modifier.width(panel).height(barSlot), contentAlignment = Alignment.Center) { BottomBar(state) }
+                        }
+                    }
+                }
+            } else {
+                // A tablet held upright keeps the phone's proportions for the bar, centred above the cards.
+                val barWidth = maxWidth.coerceAtMost(maxOf(baseWidth * 1.2f, 520.dp))
+                val barHeight = topBarHeight(barWidth, (maxWidth - barWidth) / 2)
+                val fittingHeight = stackedHeight
+                val scroll = fittingHeight < 192.dp
+                val panelWidth = (fittingHeight.coerceAtLeast(192.dp) * (6f / 5)).coerceAtMost(baseWidth)
+                val cardHeight = panelWidth * (5f / 6)
+                val reach = ((maxWidth - panelWidth) / 2).coerceAtLeast(0.dp)
+                val labelTop = maxHeight / 2 - cardHeight * CardPager.PITCH - 30.3.dp
+                Column(
+                    Modifier.fillMaxSize().then(if (scroll) Modifier.verticalScroll(rememberScrollState()) else Modifier),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    TopBar(state, barWidth, barHeight)
+                    Spacer(Modifier.height(if (scroll) 4.dp else (labelTop - barHeight).coerceAtLeast(4.dp)))
+                    UpperLabel(panelWidth)
+                    UpperPanel(panelWidth, reach)
+                    Spacer(Modifier.height(cardHeight * (CardPager.PITCH - 1)))
+                    LowerPanel(panelWidth, reach)
+                    LowerLabel(panelWidth)
+                    if (!scroll) Spacer(Modifier.weight(1f))
+                    BottomBar(state)
+                }
             }
         }
 
@@ -187,7 +249,10 @@ fun MainScreen(state: AppState) {
             val unit = uAnchor.width * (5f / 6) / 1200
             val left = uAnchor.left + uAnchor.width / 12
             fun phase() = ((state.frame - start).coerceAtLeast(0L) % 1_000_000_000L) / 1_000_000_000f
-            Box(Modifier.fillMaxSize().graphicsLayer { translationX = -upper.offset * unit * 1200 * CardPager.PITCH }) {
+            Box(Modifier.fillMaxSize().graphicsLayer {
+                val shift = -upper.offset * unit * 1200 * CardPager.PITCH
+                if (verticalCards) translationY = shift else translationX = shift
+            }) {
                 Canvas(Modifier.fillMaxSize()) {
                     val t = (phase() * 3).coerceAtMost(1f)
                     val height = (28.85f + 383.7f * t * t * (3 - 2 * t)) * unit

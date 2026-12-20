@@ -47,3 +47,9 @@ class Notices(
 )
 
 expect val platformNotices: Notices
+
+/** A fold across the window while the device is half open, in pixels from the top of the window. */
+data class Fold(val top: Float, val bottom: Float)
+
+/** The horizontal hinge of a half-open foldable; null when flat, folded or not foldable. */
+val LocalFold = androidx.compose.runtime.compositionLocalOf<Fold?> { null }
