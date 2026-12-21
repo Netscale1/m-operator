@@ -41,6 +41,7 @@ internal actual class Gpu actual constructor() {
     private var viewportW = 0
     private var viewportH = 0
     private var pixels = ByteBuffer.allocateDirect(0)
+    private var staging = ByteBuffer.allocateDirect(0)
     private var bitmap: Bitmap? = null
     private var closed = false
 
@@ -77,9 +78,9 @@ internal actual class Gpu actual constructor() {
         val t = input ?: texture(0, 0).also { input = it }
         bind(t, 0)
         if (t.width == source.width && t.height == source.height && t.config == source.config) {
-            GLUtils.texSubImage2D(GL_TEXTURE_2D, 0, 0, 0, source)
+            upload(source, replace = true)
         } else {
-            GLUtils.texImage2D(GL_TEXTURE_2D, 0, source, 0)
+            upload(source, replace = false)
             t.width = source.width
             t.height = source.height
             t.config = source.config
@@ -87,10 +88,27 @@ internal actual class Gpu actual constructor() {
         return t
     }
 
+    /** Copies [source] into the bound texture. Plain GL calls cover the usual format; GLUtils handles the others. */
+    private fun upload(source: Bitmap, replace: Boolean) {
+        val w = source.width
+        val h = source.height
+        if (source.config != Bitmap.Config.ARGB_8888 || source.rowBytes != w * 4) {
+            if (replace) GLUtils.texSubImage2D(GL_TEXTURE_2D, 0, 0, 0, source)
+            else GLUtils.texImage2D(GL_TEXTURE_2D, 0, source, 0)
+            return
+        }
+        if (staging.capacity() != source.byteCount) staging = ByteBuffer.allocateDirect(source.byteCount)
+        staging.clear()
+        source.copyPixelsToBuffer(staging)
+        staging.rewind()
+        if (replace) glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, staging)
+        else glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, staging)
+    }
+
     actual fun constant(pixels: Pixels): GpuTexture {
         val t = texture(pixels.width, pixels.height)
         val bmp = Bitmap.createBitmap(pixels.argb, pixels.width, pixels.height, Bitmap.Config.ARGB_8888)
-        GLUtils.texImage2D(GL_TEXTURE_2D, 0, bmp, 0)
+        upload(bmp, replace = false)
         bmp.recycle()
         return t
     }
