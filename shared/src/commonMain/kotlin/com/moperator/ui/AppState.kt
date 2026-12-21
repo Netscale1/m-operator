@@ -118,12 +118,14 @@ class AppState(
     val recording get() = playing && liveRec
 
     val videoClock = VideoClock()
+    val pace = Pace()
     private var videoFrameNanos = nanoTime()
     private var tempoFrameNanos = nanoTime()
     var metronomeAngle by mutableFloatStateOf(0f); private set
     private var metronomeVelocity = 0f
 
     fun poll(nowNanos: Long) {
+        pace.update(nowNanos, active = engine.playing || busy != null)
         val elapsed = (nowNanos - tempoFrameNanos).coerceAtLeast(0L)
         val dt = (elapsed / 1e9).toFloat()
         // The REC lamp follows the tempo from arming, independently of PLAY.

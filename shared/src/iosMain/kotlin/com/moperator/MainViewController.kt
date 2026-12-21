@@ -20,7 +20,6 @@ import platform.Foundation.NSNotificationCenter
 import platform.Foundation.NSOperationQueue
 import platform.Foundation.NSSearchPathForDirectoriesInDomains
 import platform.Foundation.NSUserDomainMask
-import platform.UIKit.UIApplication
 import platform.UIKit.UIApplicationDidEnterBackgroundNotification
 import platform.UIKit.UIApplicationWillEnterForegroundNotification
 import platform.UIKit.UIApplicationWillResignActiveNotification
@@ -36,7 +35,6 @@ fun MainViewController(): UIViewController {
     val state = AppState(engine, song, ClipStore(File(files, "clips")), ProjectStore(File(files, "projects")), MainScope(), Prefs())
     state.boot()
     engine.start()
-    UIApplication.sharedApplication.idleTimerDisabled = true
 
     val center = NSNotificationCenter.defaultCenter
     val main = NSOperationQueue.mainQueue

@@ -30,7 +30,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -79,7 +78,7 @@ fun MainScreen(state: AppState) {
     val renderer = androidx.compose.runtime.remember(state) { com.moperator.video.VideoRenderer() }
     androidx.compose.runtime.DisposableEffect(renderer) { onDispose { renderer.close() } }
     LaunchedEffect(Unit) {
-        while (true) withFrameNanos { state.poll(it) }
+        while (true) state.pace.frame { state.poll(it) }
     }
     val upper = rememberSaveable(saver = CardPager.saver(UPPER.size)) { CardPager(UPPER.size) }
     val sliceEdit = state.edit && upper.current == 4 && !state.fxPanel

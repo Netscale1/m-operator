@@ -102,7 +102,7 @@ private fun RenameProject(name: String, save: (String) -> Boolean, close: () -> 
         if (save(text.text)) close() else failed = true
     }
     Dialog(onDismissRequest = close) {
-        Column(Modifier.fillMaxWidth().background(CREAM, RoundedCornerShape(14.dp)).padding(20.dp)) {
+        Column(Modifier.wakes(LocalPace.current).fillMaxWidth().background(CREAM, RoundedCornerShape(14.dp)).padding(20.dp)) {
             Label("RENAME PROJECT", 14.sp, INK)
             Spacer(Modifier.height(16.dp))
             BasicTextField(text, { text = it; failed = false },

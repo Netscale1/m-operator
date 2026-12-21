@@ -1,10 +1,5 @@
 package com.moperator.ui
 
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.background
@@ -20,6 +15,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
@@ -60,11 +57,17 @@ internal data class Tag(val key: String, val text: String, val color: Color, val
 /** Move only the pointer, keeping the caption and its hit area stationary. */
 @Composable
 private fun Modifier.guidePointer(dir: Int, periodMs: Int = 750): Modifier {
-    val transition = rememberInfiniteTransition()
-    val inset = transition.animateFloat(0f, 3.2f, infiniteRepeatable(
-        animation = tween(periodMs / 2, easing = FastOutSlowInEasing), repeatMode = RepeatMode.Reverse))
+    val pace = LocalPace.current
+    val inset = remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(pace, periodMs) {
+        val start = pace.frame { it }
+        while (true) pace.frame {
+            val phase = (it - start) / 1_000_000f / periodMs % 1f * 2f
+            inset.floatValue = 3.2f * FastOutSlowInEasing.transform(if (phase < 1f) phase else 2f - phase)
+        }
+    }
     return graphicsLayer {
-        val px = (inset.value - 3.2f) * density
+        val px = (inset.floatValue - 3.2f) * density
         translationX = when (dir) { 2 -> px; 3 -> -px; else -> 0f }
         translationY = when (dir) { 0 -> px; 1 -> -px; else -> 0f }
     }

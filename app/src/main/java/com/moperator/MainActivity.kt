@@ -7,7 +7,6 @@ import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import android.graphics.Rect
 import android.os.Bundle
-import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -101,7 +100,6 @@ class MainActivity : ComponentActivity() {
         engine = Engine(song)
         state = AppState(engine, song, store, ProjectStore(File(filesDir, "projects")), lifecycleScope, com.moperator.platform.Prefs(applicationContext))
         volumeControlStream = AudioManager.STREAM_MUSIC
-        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
         state.boot(startOnFirstPattern = firstLaunch || savedInstanceState?.getBoolean("suspendedLink") == true)
 

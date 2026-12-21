@@ -277,10 +277,11 @@ internal fun CardRow(
     pager: CardPager, inset: Dp, nestedLayers: Boolean = false, reach: Dp = 0.dp, grab: (Int) -> Dp = { 0.dp },
     vertical: Boolean = false, content: @Composable (Int) -> Unit,
 ) {
+    val pace = LocalPace.current
     LaunchedEffect(pager, nestedLayers) {
-        var last = withFrameNanos { it }
+        var last = pace.frame { it }
         while (true) {
-            val now = withFrameNanos { it }
+            val now = pace.frame { it }
             pager.advance(((now - last) / 1_000_000_000f).coerceAtMost(.1f), nestedLayers)
             last = now
         }
@@ -352,10 +353,11 @@ internal fun CardRow(
 internal fun CardReel(
     pager: CardPager, side: Dp, lead: Dp, label: Dp, fixed: Int, title: @Composable (Int) -> Unit, content: @Composable (Int) -> Unit,
 ) {
+    val pace = LocalPace.current
     LaunchedEffect(pager) {
-        var last = withFrameNanos { it }
+        var last = pace.frame { it }
         while (true) {
-            val now = withFrameNanos { it }
+            val now = pace.frame { it }
             pager.advance(((now - last) / 1_000_000_000f).coerceAtMost(.1f))
             last = now
         }
