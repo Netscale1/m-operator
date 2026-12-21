@@ -25,6 +25,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.unit.toSize
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
@@ -37,6 +39,10 @@ import kotlin.math.roundToInt
 /** Remembers where a control sits on screen, so the guide can point at it. */
 fun Modifier.anchor(state: AppState, key: String): Modifier =
     onGloballyPositioned { state.anchors[key] = it.boundsInRoot() }
+
+/** As [anchor], but with the parts a scrolling parent cuts off still counted. */
+internal fun Modifier.wholeAnchor(state: AppState, key: String): Modifier =
+    onGloballyPositioned { state.anchors[key] = Rect(it.positionInRoot(), it.size.toSize()) }
 
 /** Places the child so its point ([ax], [ay]) of itself lands on ([x], [y]) of the parent. */
 private fun Modifier.placeAt(x: Float, y: Float, ax: Float, ay: Float) = layout { m, c ->
@@ -95,13 +101,13 @@ internal fun Arrow(dir: Int, color: Color, big: Boolean = false, periodMs: Int =
  * it does. Tap anywhere to close; the TUTORIAL tab opens the longer text guide.
  */
 internal fun guideTags(state: AppState, upperPage: Int, lowerPage: Int): List<Tag> {
-    // On large screens the video and the XY pad have cards of their own beside the upper card and the keypad.
-    if (state.anchors["video"] != null && state.anchors["xy"] != null) {
-        val video = cardTags(state, 0, 0).filter { it.key == "upper" }.map { it.copy(key = "video") }
+    // Large screens show two upper cards, [upperPage] and the one before it, and the XY pad beside the keypad.
+    if (state.anchors["xy"] != null) {
+        val first = cardTags(state, upperPage - 1, 0).filter { it.key == "upper" }.map { it.copy(key = "first") }
         val xy = cardTags(state, upperPage, 1).filter { it.key == "lower" }.map { it.copy(key = "xy") }
-        // Nothing waits beside the video or the keypad here, so their swipe hints go.
-        return (cardTags(state, upperPage, 0) + video + xy).filterNot {
-            it.text == "MORE TOOLS" && (it.key == "video" || it.key == "lower")
+        // Nothing waits beside the first card or the keypad here, so their swipe hints go.
+        return (cardTags(state, upperPage, 0) + first + xy).filterNot {
+            it.text == "MORE TOOLS" && (it.key == "first" || it.key == "lower")
         }
     }
     return cardTags(state, upperPage, lowerPage)
@@ -175,7 +181,7 @@ fun GuideOverlay(state: AppState, upperPage: Int, lowerPage: Int) {
     ) {
         for (t in tags) {
             val anchor = state.anchors[t.key] ?: continue
-            val r = if (t.key == "upper" || t.key == "lower" || t.key == "video" || t.key == "xy") Rect(anchor.left + anchor.width / 12, anchor.top, anchor.right - anchor.width / 12, anchor.bottom) else anchor
+            val r = if (t.key == "upper" || t.key == "lower" || t.key == "first" || t.key == "xy") Rect(anchor.left + anchor.width / 12, anchor.top, anchor.right - anchor.width / 12, anchor.bottom) else anchor
             val x = r.left + r.width * t.fx + t.dx * d
             val y = r.top + r.height * t.fy + t.dy * d
             val box: @Composable () -> Unit = {

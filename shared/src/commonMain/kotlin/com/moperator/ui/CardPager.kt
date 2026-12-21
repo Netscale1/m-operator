@@ -9,6 +9,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -34,7 +35,6 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -58,11 +58,11 @@ import kotlin.math.pow
 import kotlin.math.round
 import kotlin.random.Random
 
+/** [span] cards are in full view at once, from [current] on; the phone shows one, large screens two. */
 @Stable
-class CardPager(val count: Int, start: Int = 0) {
-    var current by mutableIntStateOf(start.coerceIn(0, count - 1)); private set
-    /** The first page that can be shown; a layout that keeps the earlier pages on screen raises it. */
-    var first by mutableIntStateOf(0)
+class CardPager(val count: Int, start: Int = 0, val span: Int = 1) {
+    val last = count - span
+    var current by mutableIntStateOf(start.coerceIn(0, last)); private set
     var offset by mutableFloatStateOf(current.toFloat()); private set
     internal val cards = List(count) { CardMotion(this, it) }
     private var velocity = 0f
@@ -76,12 +76,19 @@ class CardPager(val count: Int, start: Int = 0) {
     val moving get() = !dragging && (inertia || offset != current.toFloat() || velocity != 0f)
 
     fun goTo(page: Int) {
-        current = page.coerceIn(first, count - 1)
+        current = page.coerceIn(0, last)
         dragging = false
         inertia = false
     }
 
     internal fun neighbour(direction: Int) = goTo(round(offset + direction).toInt())
+
+    /** How far [page] has left the cards in full view: positive before them, negative after. */
+    internal fun away(page: Int, at: Float = offset) = when {
+        page < at -> at - page
+        page > at + span - 1 -> at + span - 1 - page
+        else -> 0f
+    }
 
     internal fun drag(delta: Float) {
         if (!dragging) dragStart = offset
@@ -90,7 +97,7 @@ class CardPager(val count: Int, start: Int = 0) {
         inertia = false
         velocity = 0f
         val before = offset
-        offset = (offset + delta).coerceIn(first.toFloat(), (count - 1).toFloat())
+        offset = (offset + delta).coerceIn(0f, last.toFloat())
         dragVelocity = offset - before
         current = round(offset).toInt()
     }
@@ -104,19 +111,31 @@ class CardPager(val count: Int, start: Int = 0) {
         inertia = !cancelled
         val moved = offset - dragStart
         target = if (!cancelled && abs(velocity) > FLING_VELOCITY && abs(moved) > FLING_DISTANCE && (velocity > 0) == (moved > 0))
-            (if (velocity > 0) ceil(offset) else floor(offset)).toInt().coerceIn(first, count - 1) else -1
+            flung(velocity > 0).coerceIn(0, last) else if (span > 1) round(offset).toInt() else -1
         current = if (target >= 0) target else round(offset).toInt()
+    }
+
+    /** The page a flick moves on to. Where a hand's sweep is wider than a card, barely passing one doesn't skip the next. */
+    private fun flung(forward: Boolean): Int {
+        val slack = if (span > 1) .35f else 0f
+        val start = round(dragStart).toInt()
+        return if (forward) maxOf(ceil(offset - slack).toInt(), if (span > 1) start + 1 else 0)
+        else minOf(floor(offset + slack).toInt(), if (span > 1) start - 1 else last)
     }
 
     internal fun advance(dt: Float, nestedLayers: Boolean = false) {
         // Nested cards render before their wrapper propagates the preceding frame's focus.
-        if (nestedLayers) cards.forEach { if (abs(offset - it.page) < 1.25f) it.focus = previousOffset - it.page }
+        if (nestedLayers) cards.forEach { if (abs(away(it.page)) < 1.25f) it.focus = away(it.page, previousOffset) }
         previousOffset = offset
         if (moving) {
             if (inertia) {
                 dragVelocity *= .75f
-                offset = (offset + dragVelocity).coerceIn(first.toFloat(), (count - 1).toFloat())
-                if (abs(dragVelocity) < .01f) {
+                val before = offset
+                offset = (offset + dragVelocity).coerceIn(0f, last.toFloat())
+                // On large screens the inertia ends where the flick's page is reached, rather than carry past it and back.
+                val arrived = span > 1 && target >= 0 && (offset - target) * dragVelocity >= 0f
+                if (arrived) offset = if ((before - target) * dragVelocity < 0f) target.toFloat() else before
+                if (arrived || abs(dragVelocity) < .01f) {
                     inertia = false
                     current = if (target >= 0) target else round(offset).toInt()
                     target = -1
@@ -132,7 +151,7 @@ class CardPager(val count: Int, start: Int = 0) {
                 }
             }
         }
-        if (!nestedLayers) cards.forEach { if (abs(offset - it.page) < 1.25f) it.focus = offset - it.page }
+        if (!nestedLayers) cards.forEach { if (abs(away(it.page)) < 1.25f) it.focus = away(it.page) }
     }
 
     companion object {
@@ -140,7 +159,7 @@ class CardPager(val count: Int, start: Int = 0) {
         // Android's ViewPager thresholds, about 400 dp/s after at least 25 dp, in cards.
         private const val FLING_VELOCITY = 1f
         private const val FLING_DISTANCE = .06f
-        fun saver(count: Int) = Saver<CardPager, Int>(save = { it.current }, restore = { CardPager(count, it) })
+        fun saver(count: Int, span: Int = 1) = Saver<CardPager, Int>(save = { it.current }, restore = { CardPager(count, it, span) })
     }
 }
 
@@ -148,12 +167,23 @@ internal class CardMotion(val pager: CardPager, val page: Int) {
     val x = 600f + Random.nextFloat() * 250f
     val y = 250f + Random.nextFloat() * 100f
     val angle = -10f + Random.nextFloat() * 60f
-    var focus by mutableFloatStateOf(if (abs(pager.offset - page) < 1.25f) pager.offset - page else 0f)
+    /** Where the neighbours are in full view they rest whole and pale; their sheets part only on the way. */
+    val whole = pager.span > 1
+    val spread get() = if (whole) focus * (1f - abs(focus)).coerceAtLeast(0f) * 1.6f else focus
+    val fade get() = if (!whole) 1f else abs(focus).let { if (it <= 1f) 1f - .65f * it else (.35f * (1.25f - it) / .25f).coerceAtLeast(0f) }
+    var focus by mutableFloatStateOf(pager.away(page).let { if (abs(it) < 1.25f) it else 0f })
 }
 
 private val LocalTrackHide = staticCompositionLocalOf { 0f }
 
 private val LocalCardMotion = staticCompositionLocalOf<CardMotion?> { null }
+
+/** A card outside any pager still lets its outgoing sheets fall away, as cards in a pager do. */
+@Composable
+internal fun StillCard(content: @Composable () -> Unit) {
+    val motion = remember { CardMotion(CardPager(1), 0) }
+    CompositionLocalProvider(LocalCardMotion provides motion) { content() }
+}
 
 /** Keep outgoing track and mode artwork alive while its sheets fall away. */
 @Composable
@@ -210,29 +240,32 @@ internal fun CardCanvas(modifier: Modifier, background: Color, layers: Int = 3, 
             ))
         }
     }
-    val visible by remember(motion) { derivedStateOf { motion == null || abs(motion.pager.offset - motion.page) < 1.25f } }
+    val veil = remember { Paint() }
+    val visible by remember(motion) { derivedStateOf { motion == null || abs(motion.pager.away(motion.page)) < 1.25f } }
     Box(modifier) {
         if (visible) for (layer in 0 until layers) {
             Canvas(Modifier.fillMaxSize().graphicsLayer {
-                compositingStrategy = CompositingStrategy.ModulateAlpha
-                alpha = 1f - hidden
                 if (motion != null && layer > 0) {
-                    translationX = (-layer * motion.x * motion.focus + (1.5f - layer) * motion.y * hidden) * size.width / 1200f
-                    translationY = ((layer - 1.5f) * motion.y * motion.focus + 1600f * hidden) * size.width / 1200f
-                    rotationZ = -motion.angle * (layer - 1.5f) * (motion.focus + hidden)
+                    translationX = (-layer * motion.x * motion.spread + (1.5f - layer) * motion.y * hidden) * size.width / 1200f
+                    translationY = ((layer - 1.5f) * motion.y * motion.spread + 1600f * hidden) * size.width / 1200f
+                    rotationZ = -motion.angle * (layer - 1.5f) * (motion.spread + hidden)
                 }
             }) {
-                // On iOS a modulated layer keeps the alpha it was recorded with. Reading the fade here
-                // records it again on every step, or static artwork stays as faint as its first frame.
-                if (hidden >= 1f) return@Canvas
+                // The fade is drawn into the sheet: a layer's own alpha doesn't reach text and video on iOS.
+                val shown = (1f - hidden).coerceIn(0f, 1f) * (motion?.fade ?: 1f)
+                if (shown <= 0f) return@Canvas
                 val outline = Path().apply { addRoundRect(RoundRect(0f, 0f, size.width, size.height, CornerRadius(size.width * .0625f))) }
-                drawRoundRect(tint, cornerRadius = CornerRadius(size.width * .0625f), blendMode = BlendMode.Multiply)
-                drawRoundRect(Color.White.copy(alpha = .25f), cornerRadius = CornerRadius(size.width * .0625f), style = Stroke(size.width / 600))
+                drawRoundRect(tint, cornerRadius = CornerRadius(size.width * .0625f), alpha = shown, blendMode = BlendMode.Multiply)
+                drawRoundRect(Color.White.copy(alpha = .25f), cornerRadius = CornerRadius(size.width * .0625f), alpha = shown, style = Stroke(size.width / 600))
                 clipPath(outline) {
                     val canvas = drawContext.canvas.gfx()
-                    val checkpoint = canvas.saveLayer(0f, 0f, size.width, size.height, ink)
-                    try { draw(layer) } finally { canvas.restoreToCount(checkpoint) }
-                    overlay(layer)
+                    fun faded(paint: Paint, content: () -> Unit) {
+                        paint.alpha = (255 * shown).toInt()
+                        val checkpoint = canvas.saveLayer(0f, 0f, size.width, size.height, paint)
+                        try { content() } finally { canvas.restoreToCount(checkpoint) }
+                    }
+                    faded(ink) { draw(layer) }
+                    if (shown == 1f) overlay(layer) else faded(veil) { overlay(layer) }
                 }
             }
         }
@@ -268,7 +301,7 @@ internal fun CardRow(
                 val along = if (vertical) at.y else at.x
                 val band = grab(pager.current).let { if (it == Dp.Infinity) length else it.toPx() }
                 val end = length - insetPx
-                band > 0f && (along in insetPx..minOf(insetPx + band, end) && pager.current > pager.first ||
+                band > 0f && (along in insetPx..minOf(insetPx + band, end) && pager.current > 0 ||
                     along in maxOf(end - band, insetPx)..end && pager.current < pager.count - 1)
             }
         }.pointerInput(pager, pitch, insetPx, vertical) {
@@ -277,7 +310,7 @@ internal fun CardRow(
                 if (vertical) at.y in insetPx..size.height - insetPx else at.x in insetPx..size.width - insetPx
             }
         }) {
-            for (page in pager.first until pager.count) {
+            for (page in 0 until pager.count) {
                 val motion = pager.cards[page]
                 Box(Modifier.fillMaxSize().padding(horizontal = inset, vertical = if (vertical) inset else 0.dp)
                     .graphicsLayer {
@@ -297,7 +330,7 @@ internal fun CardRow(
                     .align(if (direction < 0) Alignment.CenterStart else Alignment.CenterEnd)
                     .offset(x = reach * direction))
                 .semantics {
-                    if (pager.current + direction in pager.first until pager.count) {
+                    if (pager.current + direction in 0 until pager.count) {
                         contentDescription = if (direction < 0) "Previous panel" else "Next panel"
                         onClick { pager.neighbour(direction); true }
                     }
@@ -307,6 +340,54 @@ internal fun CardRow(
                     detectTapGestures { pager.neighbour(direction) }
                 })
         }
+    }
+}
+
+/**
+ * The upper cards on a large screen: two whole cards of [side], the first starting at [lead], in a strip as wide
+ * as the window. They move, part and fade as on the phone, and the neighbours show out to the window's edges.
+ * A sideways swipe may start anywhere but on a card in [fixed], whose own drag goes sideways.
+ */
+@Composable
+internal fun CardReel(
+    pager: CardPager, side: Dp, lead: Dp, label: Dp, fixed: Int, title: @Composable (Int) -> Unit, content: @Composable (Int) -> Unit,
+) {
+    LaunchedEffect(pager) {
+        var last = withFrameNanos { it }
+        while (true) {
+            val now = withFrameNanos { it }
+            pager.advance(((now - last) / 1_000_000_000f).coerceAtMost(.1f))
+            last = now
+        }
+    }
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val pitch = with(density) { side.toPx() * CardPager.PITCH }
+    val leadPx = with(density) { lead.toPx() }
+    Box(Modifier.fillMaxWidth().height(label + side).pointerInput(pager, pitch, leadPx) {
+        pageDrag(pager, pitch, PointerEventPass.Initial) { at ->
+            val page = floor((at.x - leadPx) / pitch + pager.offset).toInt()
+            page != fixed || page !in pager.current until pager.current + pager.span
+        }
+    }.pointerInput(pager, pitch) { pageDrag(pager, pitch, PointerEventPass.Final, free = true) { true } }) {
+        for (page in 0 until pager.count) {
+            Box(Modifier.offset(x = lead).width(side).height(label + side).graphicsLayer { translationX = (page - pager.offset) * pitch }) {
+                Box(Modifier.fillMaxWidth().height(label).graphicsLayer { alpha = 1f - abs(pager.away(page)).coerceAtMost(1f) }, contentAlignment = Alignment.Center) {
+                    title(page)
+                }
+                Box(Modifier.offset(y = label).size(side)) {
+                    CompositionLocalProvider(LocalCardMotion provides pager.cards[page]) { content(page) }
+                }
+            }
+        }
+        // A tap on a neighbour brings it in without reaching its controls.
+        for (direction in listOf(-1, 1)) Box(Modifier.width(lead).fillMaxHeight()
+            .align(if (direction < 0) Alignment.CenterStart else Alignment.CenterEnd)
+            .semantics {
+                if (pager.current + direction in 0..pager.last) {
+                    contentDescription = if (direction < 0) "Previous panel" else "Next panel"
+                    onClick { pager.neighbour(direction); true }
+                }
+            }.pointerInput(pager, direction) { detectTapGestures { pager.neighbour(direction) } })
     }
 }
 

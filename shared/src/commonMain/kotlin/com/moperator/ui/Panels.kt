@@ -291,7 +291,7 @@ private const val MX_WIDTH = 190f / 1200
 private const val MX_UNITY = 0.628f   // fader position of the unity line
 
 @Composable
-fun MixerPage(state: AppState) {
+fun MixerPage(state: AppState, swiped: Boolean = false) {
     CardCanvas(
         Modifier
             .fillMaxSize()
@@ -302,15 +302,31 @@ fun MixerPage(state: AppState) {
                     val y = down.position.y / size.height
                     if (col < 0 || y < MX_MUTE - MX_TRAVEL || y > MX_BASE) return@awaitEachGesture
                     val mute = y >= MX_MUTE
+                    val before = state.song.tracks[col].volume
                     // the tip follows the finger: the fader takes the position of the touch
                     fun set(y: Float) = state.setVolume(col, (size.height * MX_MUTE - y) / (size.height * MX_TRAVEL))
-                    if (mute) state.toggleMute(col) else set(down.position.y)
+                    fun place(y: Float) = if (mute) state.toggleMute(col) else set(y)
+                    // Where a swipe may start on a fader ([swiped]), the touch waits to be a tap or a move up or down.
+                    var placed = !swiped
+                    if (placed) place(down.position.y)
                     down.consume()
                     while (true) {
                         val ev = awaitPointerEvent()
                         val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
-                        if (!ch.pressed || ch.isConsumed) break
-                        if (!mute) set(ch.position.y)
+                        if (ch.isConsumed) {
+                            // The touch became a page swipe: it leaves the track as it found it.
+                            if (placed) { if (mute) state.toggleMute(col) else state.setVolume(col, before) }
+                            break
+                        }
+                        if (!ch.pressed) {
+                            if (!placed) place(ch.position.y)
+                            break
+                        }
+                        if (!placed && kotlin.math.abs(ch.position.y - down.position.y) > viewConfiguration.touchSlop / 2) {
+                            place(ch.position.y)
+                            placed = true
+                        }
+                        if (!mute && placed) set(ch.position.y)
                         ch.consume()
                     }
                 }
