@@ -13,6 +13,7 @@ class AudioFeatures(
     val amplitude: FloatArray,
 ) {
     var sounds: Array<SoundKind> = emptyArray()
+    /** Seconds of the clip before the analysis starts. */
     var soundOffset = 0f
     @Volatile var pitchCenter = Float.NaN
         private set
@@ -47,8 +48,8 @@ class AudioFeatures(
         var weight = 0.0
         for ((i, slice) in slices.withIndex()) {
             if (slice == null || slice.end <= slice.start) continue
-            val start = (slice.start * (pitchRate / SR) + 0.5f).toInt().coerceAtLeast(0)
-            val end = minOf(notes.size, start + window, (slice.end * (pitchRate / SR)).toInt())
+            val start = ((slice.start - soundOffset * SR) * (pitchRate / SR) + 0.5f).toInt().coerceAtLeast(0)
+            val end = minOf(notes.size, start + window, ((slice.end - soundOffset * SR) * (pitchRate / SR)).toInt())
             var total = 1e-10
             var voiced = 0.0
             var sum = 0.0

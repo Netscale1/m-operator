@@ -57,7 +57,7 @@ internal object EventTimeline {
             for (slice in clip.slices) {
                 if (slice == null || slice.length <= 0) continue
                 total++
-                val hint = votes[slice.soundFrame(votes.indices)]
+                val hint = votes[slice.soundFrame(votes.indices, clip.analysis?.soundOffset ?: 0f)]
                 if (hint.melodic || (hint == SoundKind.UNKNOWN && slice.pitched)) melodic++
             }
             return 2 * melodic > total

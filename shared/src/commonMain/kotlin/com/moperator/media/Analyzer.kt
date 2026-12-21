@@ -36,8 +36,11 @@ object Analyzer {
         val pcm = playbackPcm(decoded)
         progress(0.2f, "FINDING SLICES")
         val source = decoded.analysisPcm()
+        val skipped = decoded.analysisStart
         val starts = Onsets.cuts(source, decoded.rate).map {
-            it.first to (it.first.toLong() * SR / decoded.rate).toInt().coerceAtMost(pcm.lastIndex)
+            // A sound already playing in the first analysis step keeps its attack.
+            val sample = if (it.first < Onsets.windowSize(decoded.rate) / 2) 0 else it.first + skipped
+            sample to (sample.toLong() * SR / decoded.rate).toInt().coerceAtMost(pcm.lastIndex)
         }.distinctBy { it.second }
         progress(0.28f, "LISTENING")
         val analysis = PitchTrack.analyze(source, decoded.rate)
@@ -50,6 +53,7 @@ object Analyzer {
         }.toTypedArray<Slice?>()
         val events = EventTimeline.analyze(source, decoded.rate, automatic)
         analysis.sounds = events.sounds
+        analysis.soundOffset = skipped.toFloat() / decoded.rate
         analysis.update(pcm, slices)
         progress(0.35f, "EXTRACTING FRAMES")
         val frames = MediaReader.extractFrames(file, pcm.size.toFloat() / SR) { progress(0.35f + 0.65f * it, "EXTRACTING FRAMES") }
@@ -61,10 +65,14 @@ object Analyzer {
 
     fun decodeAudio(file: File): FloatArray = playbackPcm(MediaReader.decodeAudio(file))
 
-    /** Interleaved channels: analysis uses the first, the fallback PCM mixes all channels. */
+    /**
+     * Interleaved channels: analysis uses the first, the fallback PCM mixes all channels.
+     * [analysisStart] is the media frame where analysis begins; playback keeps the sound before it.
+     */
     class DecodedAudio(
         val pcm: FloatArray, val rate: Int, val lead: Int = 0, val channels: Int = 1,
         val frames: Int = (pcm.size / channels - lead).coerceAtLeast(0),
+        val analysisStart: Int = 0,
     ) {
         fun videoAudio() = VideoAudio(rate, Array(minOf(channels, 2)) { channel ->
             FloatArray(frames) { frame -> pcm.getOrElse((frame + lead) * channels + channel) { 0f } * gain }
@@ -76,22 +84,25 @@ object Analyzer {
             sum / channels
         }
 
-        val gain: Float by lazy {
+        val gain: Float by lazy { gain(0) }
+        private val analysisGain by lazy { if (analysisStart == 0) gain else gain(analysisStart) }
+
+        private fun gain(start: Int): Float {
             var peak = 0f
             var energy = 0f
             for (frame in 0 until frames) for (ch in 0 until channels) {
-                val sample = pcm.getOrElse((frame + lead) * channels + ch) { 0f }
+                val sample = pcm.getOrElse((frame + lead + start) * channels + ch) { 0f }
                 peak = max(peak, abs(sample))
                 energy += sample * sample
             }
-            if (peak == 0f) 1f else {
+            return if (peak == 0f) 1f else {
                 val rms = sqrt(energy / (frames * channels + .1f))
                 maxOf(1f, minOf(1000f, .99f / peak, maxOf(.5f / peak, .01f / rms)))
             }
         }
 
         fun analysisPcm() = FloatArray(frames) { frame ->
-            pcm.getOrElse((frame + lead) * channels) { 0f } * gain
+            pcm.getOrElse((frame + lead + analysisStart) * channels) { 0f } * analysisGain
         }
 
     }

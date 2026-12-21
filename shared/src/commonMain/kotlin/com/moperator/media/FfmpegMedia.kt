@@ -61,11 +61,11 @@ internal expect class AvcDecoder(config: ByteArray, width: Int, height: Int) {
 /** The import paths that decode through FFmpeg on both platforms. */
 internal object FfmpegMedia {
     /** The container's duration, when known, sets the length; otherwise the decoded samples after the encoder delay. */
-    fun decodedAudio(pcm: FloatArray, rate: Int, channels: Int, durationUs: Long?, lead: Int): DecodedAudio {
+    fun decodedAudio(pcm: FloatArray, rate: Int, channels: Int, durationUs: Long?, lead: Int, analysisStart: Int = 0): DecodedAudio {
         require(rate in 1..192000 && channels in 1..64)
         val frames = durationUs?.let { (it.coerceIn(0, MAX_SEC * 1_000_000L) * rate / 1_000_000).toInt() }
             ?: (pcm.size / channels - lead).coerceIn(0, rate * MAX_SEC)
-        return DecodedAudio(pcm, rate, lead, channels, frames)
+        return DecodedAudio(pcm, rate, lead, channels, frames, analysisStart)
     }
 
     fun decodeAac(config: ByteArray, packets: Packets, sampleRate: Int, channelCount: Int, durationUs: Long?, lead: Int): DecodedAudio {
@@ -73,35 +73,47 @@ internal object FfmpegMedia {
         var rate = sampleRate
         var channels = channelCount
         val decoder = AacDecoder(config)
+        fun samples(us: Long) = ((us * rate + 500_000) / 1_000_000).toInt()
+        // Packets before media time zero carry the encoder's priming.
+        val priming = -(packets.time ?: 0).coerceAtMost(0)
+        var resumed = 0L
+        val opening = mutableListOf<Pair<Long, FloatArray>>()
         fun packet(): ByteArray? = packets.read()?.also { require(it.size in 1..1048576) { "Invalid AAC packet size" } }
         try {
             // Prime AAC noise synthesis before rewinding; flush keeps its random state.
             while (true) {
-                decoder.decode(packet() ?: break)
-                if ((packets.time ?: 0) > 0) break
+                val time = packets.time ?: 0
+                opening += time to decoder.decode(packet() ?: break)
+                if (time > 0) break
                 packets.advance()
                 if (packets.time == null) break
             }
             decoder.flush()
             packets.rewind()
             while ((packets.time ?: 0) < 0) packets.advance()
+            resumed = packets.time ?: 0
+            rate = decoder.sampleRate.takeIf { it > 0 } ?: rate
+            channels = decoder.channels.takeIf { it > 0 } ?: channels
+            // The first packet after a restart lacks its overlap: take the sound up to its end from the first pass.
+            if (priming > 0) for ((time, samples) in opening) if (time <= resumed)
+                out.add(samples, (samples(-time.coerceAtMost(0)) * channels).coerceAtMost(samples.size))
+            var restored = out.size > 0
             while (true) {
-                val time = packets.time ?: -1
                 val packet = packet()
                 val samples = decoder.decode(packet)
                 rate = decoder.sampleRate.takeIf { it > 0 } ?: rate
                 channels = decoder.channels.takeIf { it > 0 } ?: channels
-                // Discard the priming before media time zero.
-                val skip = if (packet != null && time < 0)
-                    (((-time * rate + 999_999) / 1_000_000) * channels).coerceAtMost(samples.size.toLong()).toInt() else 0
-                out.add(samples, skip)
+                if (!restored) out.add(samples, 0)
+                restored = false
                 if (packet == null || out.size / channels >= rate * MAX_SEC) break
                 packets.advance()
             }
         } finally {
             decoder.close()
         }
-        return decodedAudio(out.toArray(), rate, channels, durationUs, lead)
+        if (priming == 0L) return decodedAudio(out.toArray(), rate, channels, durationUs, lead)
+        // Analysis starts after the restarted packet's time plus the priming, which its thresholds are tuned for.
+        return decodedAudio(out.toArray(), rate, channels, durationUs, 0, samples(resumed) + samples(priming))
     }
 
     /**
