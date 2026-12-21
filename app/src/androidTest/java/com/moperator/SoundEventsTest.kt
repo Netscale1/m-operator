@@ -318,11 +318,11 @@ class SoundEventsTest : Instrumentation() {
             generate.invoke(generator, project, track, clip, false)
             return (0..3).flatMap { project.steps[it][track].toList() }.filter { it != 0 }
         }
-        check(importHits(0, List(16) { SoundKind.CYMBAL }).isNotEmpty())
+        check(importHits(0, List(16) { SoundKind.HIHAT }).isNotEmpty())
         repeat(17) {
             val notes = importHits(1, listOf(SoundKind.HIHAT, SoundKind.INSTRUMENT))
             check(notes.isNotEmpty() && notes.all { it == 1 }) {
-                "Wrong AUTO pads after a full cymbal bank on repeat $it: ${notes.distinct()}"
+                "Wrong AUTO pads after a full hi-hat bank on repeat $it: ${notes.distinct()}"
             }
         }
         for (role in listOf(SoundKind.PERCUSSION, SoundKind.SNARE, SoundKind.KICK)) {
@@ -331,21 +331,34 @@ class SoundEventsTest : Instrumentation() {
                 check(notes.isNotEmpty() && notes.all { it == 1 }) { "Exhausted $role at $it" }
             }
         }
+        // A cymbal must not change the phrases of the other pads.
+        fun fresh(vararg events: SoundKind): List<Int> {
+            val hits = events.mapIndexed { i, e -> Slice(i * 1200, (i + 1) * 1200, e.category, Float.NaN).apply { sound = e } }
+            val song = Song()
+            generate.invoke(type.getConstructor().newInstance(), song, 0,
+                Clip("kit", "kit", FloatArray(SR), emptyList(), 30f, hits), false)
+            return (0..3).flatMap { song.steps[it][0].toList() }
+        }
+        check(fresh(SoundKind.HIHAT, SoundKind.SNARE, SoundKind.KICK, SoundKind.CYMBAL) ==
+            fresh(SoundKind.HIHAT, SoundKind.SNARE, SoundKind.KICK))
         val tone = Slice(0, SR, Category.TONE, 60f).apply { sound = SoundKind.INSTRUMENT }
         val melody = Clip("tone", "tone", FloatArray(SR), emptyList(), 30f, listOf(tone))
         repeat(17) {
             generate.invoke(generator, project, 3, melody, true)
             check((0..3).any { bar -> project.steps[bar][3].any { it != 0 } }) { "Empty melody at $it" }
         }
-        for (event in listOf(SoundKind.HIHAT, SoundKind.CYMBAL, SoundKind.SHAKER, SoundKind.TAMBOURINE,
-            SoundKind.PERCUSSION, SoundKind.KICK, SoundKind.CLAP, SoundKind.SNARE, SoundKind.TOM)) {
+        // Without a phrase of its own, the pad leaves the fallback to the last one.
+        val silent = listOf(SoundKind.CYMBAL, SoundKind.SHAKER, SoundKind.TAMBOURINE, SoundKind.SWITCH)
+        for (event in silent + listOf(SoundKind.HIHAT, SoundKind.PERCUSSION, SoundKind.KICK, SoundKind.CLAP,
+            SoundKind.SNARE, SoundKind.TOM)) {
             val hit = Slice(0, SR / 2, event.category, Float.NaN).apply { sound = event }
             val other = Slice(SR / 2, SR, Category.TONE, 60f).apply { sound = SoundKind.INSTRUMENT }
             val clip = Clip("events", "events", FloatArray(SR), emptyList(), 30f, listOf(hit, other))
             val song = Song()
             generate.invoke(type.getConstructor().newInstance(), song, 0, clip, false)
             val pads = (0..3).flatMap { song.steps[it][0].toList() }.filter { it != 0 }
-            check(pads.isNotEmpty() && pads.all { it == 1 }) { "$event was skipped by AUTO" }
+            val expected = if (event in silent) 2 else 1
+            check(pads.isNotEmpty() && pads.all { it == expected }) { "Wrong AUTO pads for $event: $pads" }
             val features = AudioFeatures(10f, FloatArray(10), FloatArray(10), FloatArray(10))
             features.sounds = arrayOf(SoundKind.BELL, SoundKind.SPEECH)
             features.update(clip.pcm, clip.slices, other)

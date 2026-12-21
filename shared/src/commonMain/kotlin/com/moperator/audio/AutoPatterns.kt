@@ -38,7 +38,8 @@ internal class AutoPatterns(private val random: Random = PhraseRandom()) {
                     Category.HIT, Category.NOISE -> SoundKind.SNARE
                     else -> null
                 }
-                if (kind == sound) {
+                // Generic percussion plays, and is ordered, as a tom.
+                if (kind == sound || (kind == SoundKind.PERCUSSION && sound == SoundKind.TOM)) {
                     write(song, track, pad, phrase(role))
                     added = true
                 }
@@ -55,10 +56,12 @@ internal class AutoPatterns(private val random: Random = PhraseRandom()) {
         phrase.forEachIndexed { step, on -> if (on >= 0) song.steps[step / 16][track][step % 16] = 1 shl pad }
     }
 
+    // Cymbals, shakers, tambourines and switches stay available on their pads but get no phrase of their own.
+    // Every phrase also advances the shared choice, so an extra role changes all the following ones.
     private val drumRoles = listOf(
-        Role.HAT to listOf(SoundKind.HIHAT, SoundKind.CYMBAL, SoundKind.SHAKER, SoundKind.TAMBOURINE, SoundKind.VEHICLE, SoundKind.BEEP, SoundKind.SAW),
-        Role.PERCUSSION to listOf(SoundKind.PERCUSSION, SoundKind.EXPLOSION, SoundKind.CLAP, SoundKind.TOM, SoundKind.ANIMAL, SoundKind.PING),
-        Role.SNARE to listOf(SoundKind.POP, SoundKind.SNARE, SoundKind.BUZZ, SoundKind.SWITCH, SoundKind.UNKNOWN),
+        Role.HAT to listOf(SoundKind.HIHAT, SoundKind.VEHICLE, SoundKind.BEEP, SoundKind.SAW),
+        Role.PERCUSSION to listOf(SoundKind.EXPLOSION, SoundKind.CLAP, SoundKind.TOM, SoundKind.ANIMAL, SoundKind.PING),
+        Role.SNARE to listOf(SoundKind.POP, SoundKind.SNARE, SoundKind.BUZZ, SoundKind.UNKNOWN),
         Role.KICK to listOf(SoundKind.TRAFFIC, SoundKind.HAMMER, SoundKind.KICK),
     )
 
