@@ -1,4 +1,4 @@
-# M-Operator 2.5.10
+# M-Operator 2.6.0
 
 Create a beat from a short video, arrange patterns and export a video. Audio event recognition runs offline using the 521 standard YAMNet classes. Short sounds, overlapping hits and cymbals can be misidentified. Listen to the assigned pads before exporting.
 
@@ -23,7 +23,7 @@ python3 tools/aac-decoder/build_ios.py --work ../m-operator-ios-work/aac
 python3 tools/video-encoder/build_ios.py --work ../m-operator-ios-work/video
 ```
 
-The scripts download the pinned FFmpeg and x264 sources and verify their checksums. To build offline, first copy the matching archives from the upstream directory of mobile-operator-2.5.10-multimedia-sources.tar.gz into those work directories. The libraries are written to shared/native/iosArm64 and shared/native/iosSimulatorArm64.
+The scripts download the pinned FFmpeg and x264 sources and verify their checksums. To build offline, first copy the matching archives from the upstream directory of mobile-operator-2.6.0-multimedia-sources.tar.gz into those work directories. The libraries are written to shared/native/iosArm64 and shared/native/iosSimulatorArm64.
 
 Then open iosApp/iosApp.xcodeproj in Xcode and run the iosApp scheme, or build for the simulator from a terminal:
 
@@ -37,7 +37,7 @@ The script targets the iPhone 17 Pro simulator by default. Pass a simulator ID t
 
 This snapshot contains the complete Android, iOS and shared source, tests, build scripts, the Gradle wrapper, bundled native inputs, YAMNet and its conversion tools. This guide replaces the repository overview. The four precompiled iOS static libraries are not included. Build them as described above.
 
-For Android native builds extract mobile-operator-2.5.10-multimedia-sources.tar.gz separately. Use BUILDING-NATIVE.txt and SOURCE-SHA256SUMS.txt in that archive. The native scripts place rebuilt libraries in the extracted multimedia tree. Copy the resulting app/src/main/jniLibs directories into a working copy of this project before building.
+For Android native builds extract mobile-operator-2.6.0-multimedia-sources.tar.gz separately. Use BUILDING-NATIVE.txt and SOURCE-SHA256SUMS.txt in that archive. The native scripts place rebuilt libraries in the extracted multimedia tree. Copy the resulting app/src/main/jniLibs directories into a working copy of this project before building.
 
 The shipped model can be used without running Python. The [conversion instructions](tools/sound-model/README.md) include the upstream checkpoint, software versions and checksums. The optional acoustic kits mentioned there are separate test inputs. Neither is required to build the app.
 
