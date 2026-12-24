@@ -32,13 +32,16 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -174,7 +177,7 @@ internal class CardMotion(val pager: CardPager, val page: Int) {
     var focus by mutableFloatStateOf(pager.away(page).let { if (abs(it) < 1.25f) it else 0f })
 }
 
-private val LocalTrackHide = staticCompositionLocalOf { 0f }
+internal val LocalTrackHide = staticCompositionLocalOf { 0f }
 
 private val LocalCardMotion = staticCompositionLocalOf<CardMotion?> { null }
 
@@ -185,11 +188,32 @@ internal fun StillCard(content: @Composable () -> Unit) {
     CompositionLocalProvider(LocalCardMotion provides motion) { content() }
 }
 
+/** The critically damped spring the panels move by. */
+internal class Settle(start: Float) {
+    var value by mutableFloatStateOf(start); private set
+    private var velocity = 0f
+
+    /** Moves towards [target], the faster the higher [pace], and returns whether it still has to get there. */
+    fun advance(target: Float, dt: Float, pace: Float = 30f): Boolean {
+        val delta = target - value
+        val divisor = 1f + pace * dt
+        velocity = (velocity + delta * pace * pace * dt) / (divisor * divisor)
+        value += velocity * dt
+        if (abs(delta) >= .0001f || abs(velocity) >= .001f) return true
+        jump(target)
+        return false
+    }
+
+    fun jump(to: Float) {
+        value = to
+        velocity = 0f
+    }
+}
+
 /** Keep outgoing track and mode artwork alive while its sheets fall away. */
 @Composable
 internal fun TrackPanels(selected: Int, count: Int = 5, content: @Composable (Int, Boolean) -> Unit) {
-    val hidden = remember(count) { List(count) { mutableFloatStateOf(if (it == selected) 0f else 1f) } }
-    val velocity = remember(count) { FloatArray(count) }
+    val hidden = remember(count) { List(count) { Settle(if (it == selected) 0f else 1f) } }
     LaunchedEffect(selected) {
         var last = withFrameNanos { it }
         while (true) {
@@ -197,67 +221,67 @@ internal fun TrackPanels(selected: Int, count: Int = 5, content: @Composable (In
             val dt = ((now - last) / 1e9f).coerceAtMost(.1f)
             last = now
             var moving = false
-            for (t in 0 until count) {
-                val target = if (t == selected) 0f else 1f
-                val delta = target - hidden[t].floatValue
-                val divisor = 1f + 30f * dt
-                velocity[t] = (velocity[t] + delta * 900f * dt) / (divisor * divisor)
-                hidden[t].floatValue += velocity[t] * dt
-                if (abs(delta) < .0001f && abs(velocity[t]) < .001f) {
-                    hidden[t].floatValue = target
-                    velocity[t] = 0f
-                } else moving = true
-            }
+            for (t in 0 until count) if (hidden[t].advance(if (t == selected) 0f else 1f, dt)) moving = true
             if (!moving) break
         }
     }
     for (t in (0 until count).filter { it != selected } + selected) {
-        if (t == selected || hidden[t].floatValue < 1f) androidx.compose.runtime.key(t) {
-            CompositionLocalProvider(LocalTrackHide provides hidden[t].floatValue) { content(t, t == selected) }
+        if (t == selected || hidden[t].value < 1f) androidx.compose.runtime.key(t) {
+            CompositionLocalProvider(LocalTrackHide provides hidden[t].value) { content(t, t == selected) }
         }
     }
 }
 
-/** Each layer contains its real controls and a translucent sheet; the sheets darken where they overlap. */
+/** The colour of one of the [layers] sheets that together make a card [background]. */
+private fun sheetTint(background: Color, layers: Int) = Color((background.red / CREAM.red).pow(1f / layers).coerceIn(0f, 1f),
+    (background.green / CREAM.green).pow(1f / layers).coerceIn(0f, 1f),
+    (background.blue / CREAM.blue).pow(1f / layers).coerceIn(0f, 1f))
+
+private fun inkPaint(background: Color) = Paint().apply {
+    blend = com.moperator.gfx.Blend.MULTIPLY
+    // Existing artwork colours describe the composed panel, so remove its tint before multiplying.
+    colorMatrix = (floatArrayOf(
+        1f / background.red, 0f, 0f, 0f, 0f,
+        0f, 1f / background.green, 0f, 0f, 0f,
+        0f, 0f, 1f / background.blue, 0f, 0f,
+        0f, 0f, 0f, 1f, 0f,
+    ))
+}
+
+/**
+ * Each layer contains its real controls and a translucent sheet; the sheets darken where they overlap.
+ * Where [TrackPanels] hides the card its sheets fall away. As [gone] nears 1 they leave as in a swipe towards [aside].
+ * The layers from [drawn] on are bare sheets.
+ */
 @Composable
-internal fun CardCanvas(modifier: Modifier, background: Color, layers: Int = 3, overlay: DrawScope.(Int) -> Unit = {}, draw: DrawScope.(Int) -> Unit) {
+internal fun CardCanvas(modifier: Modifier, background: Color, layers: Int = 3, drawn: Int = layers, aside: Offset = Offset.Zero, gone: () -> Float = { 0f }, overlay: (DrawScope.(Int) -> Unit)? = null, draw: DrawScope.(Int) -> Unit) {
     val motion = LocalCardMotion.current
     val hidden = LocalTrackHide.current
-    val tint = remember(background, layers) {
-        Color((background.red / CREAM.red).pow(1f / layers).coerceIn(0f, 1f),
-            (background.green / CREAM.green).pow(1f / layers).coerceIn(0f, 1f),
-            (background.blue / CREAM.blue).pow(1f / layers).coerceIn(0f, 1f))
-    }
-    val ink = remember(background) {
-        Paint().apply {
-            blend = com.moperator.gfx.Blend.MULTIPLY
-            // Existing artwork colours describe the composed panel, so remove its tint before multiplying.
-            colorMatrix = (floatArrayOf(
-                1f / background.red, 0f, 0f, 0f, 0f,
-                0f, 1f / background.green, 0f, 0f, 0f,
-                0f, 0f, 1f / background.blue, 0f, 0f,
-                0f, 0f, 0f, 1f, 0f,
-            ))
-        }
-    }
+    val tint = remember(background, layers) { sheetTint(background, layers) }
+    val ink = remember(background) { inkPaint(background) }
     val veil = remember { Paint() }
     val visible by remember(motion) { derivedStateOf { motion == null || abs(motion.pager.away(motion.page)) < 1.25f } }
     Box(modifier) {
         if (visible) for (layer in 0 until layers) {
             Canvas(Modifier.fillMaxSize().graphicsLayer {
+                val swiped = gone()
+                val fallen = hidden
                 if (motion != null && layer > 0) {
-                    translationX = (-layer * motion.x * motion.spread + (1.5f - layer) * motion.y * hidden) * size.width / 1200f
-                    translationY = ((layer - 1.5f) * motion.y * motion.spread + 1600f * hidden) * size.width / 1200f
-                    rotationZ = -motion.angle * (layer - 1.5f) * (motion.spread + hidden)
+                    val spread = motion.spread + swiped
+                    translationX = (-layer * motion.x * spread + (1.5f - layer) * motion.y * fallen) * size.width / 1200f
+                    translationY = ((layer - 1.5f) * motion.y * spread + 1600f * fallen) * size.width / 1200f
+                    rotationZ = -motion.angle * (layer - 1.5f) * (spread + fallen)
                 }
+                translationX += aside.x * swiped * size.width * CardPager.PITCH
+                translationY += aside.y * swiped * size.height * CardPager.PITCH
             }) {
                 // The fade is drawn into the sheet: a layer's own alpha doesn't reach text and video on iOS.
-                val shown = (1f - hidden).coerceIn(0f, 1f) * (motion?.fade ?: 1f)
+                val shown = (1f - hidden).coerceIn(0f, 1f) * (1f - gone()).coerceIn(0f, 1f) * (motion?.fade ?: 1f)
                 if (shown <= 0f) return@Canvas
                 val outline = Path().apply { addRoundRect(RoundRect(0f, 0f, size.width, size.height, CornerRadius(size.width * .0625f))) }
                 drawRoundRect(tint, cornerRadius = CornerRadius(size.width * .0625f), alpha = shown, blendMode = BlendMode.Multiply)
                 drawRoundRect(Color.White.copy(alpha = .25f), cornerRadius = CornerRadius(size.width * .0625f), alpha = shown, style = Stroke(size.width / 600))
-                clipPath(outline) {
+                if (layer < drawn) clipPath(outline) {
                     val canvas = drawContext.canvas.gfx()
                     fun faded(paint: Paint, content: () -> Unit) {
                         paint.alpha = (255 * shown).toInt()
@@ -265,11 +289,67 @@ internal fun CardCanvas(modifier: Modifier, background: Color, layers: Int = 3, 
                         try { content() } finally { canvas.restoreToCount(checkpoint) }
                     }
                     faded(ink) { draw(layer) }
-                    if (shown == 1f) overlay(layer) else faded(veil) { overlay(layer) }
+                    if (overlay != null) { if (shown == 1f) overlay(layer) else faded(veil) { overlay(layer) } }
                 }
             }
         }
     }
+}
+
+/**
+ * A card that may be larger than the frame it is seen through: [place] tells where it lies there. Its sheets rise
+ * into place as [fallen] nears 0, as those of a panel do, but they cover what is under them.
+ * [draw] gets the layer, where the card lies, and what part of it can be seen.
+ */
+@Composable
+internal fun FramedCard(modifier: Modifier, background: Color, fallen: () -> Float, place: (Size) -> Rect, draw: DrawScope.(Int, Rect, Rect) -> Unit) {
+    val motion = LocalCardMotion.current
+    val hidden = LocalTrackHide.current
+    val tint = remember(background) { sheetTint(background, SHEETS) }
+    val ink = remember(background) { inkPaint(background) }
+    Canvas(modifier) {
+        val low = fallen()
+        val shown = (1f - hidden).coerceIn(0f, 1f) * (motion?.fade ?: 1f)
+        if (low >= 1f || shown <= 0f) return@Canvas
+        val card = place(size)
+        val corner = CornerRadius(size.width * .0625f)
+        val unit = size.width / 1200f
+        fun shift(layer: Int) = Offset(if (layer == 0) 0f else (1.5f - layer) * (motion?.y ?: 0f) * low * unit, 1600f * low * unit)
+        fun turn(layer: Int) = if (layer == 0) 0f else -(motion?.angle ?: 0f) * (layer - 1.5f) * low
+        fun sheet(layer: Int, content: DrawScope.() -> Unit) = withTransform({
+            translate(shift(layer).x, shift(layer).y)
+            rotate(turn(layer), center)
+        }) { content() }
+        clipPath(Path().apply { addRoundRect(RoundRect(0f, 0f, size.width, size.height, corner)) }) {
+            sheet(0) { drawRoundRect(CREAM, card.topLeft, card.size, corner, alpha = shown) }
+            for (layer in 0 until SHEETS) sheet(layer) {
+                drawRoundRect(tint, card.topLeft, card.size, corner, alpha = shown, blendMode = BlendMode.Multiply)
+                drawRoundRect(Color.White.copy(alpha = .25f), card.topLeft, card.size, corner, alpha = shown, style = Stroke(size.width / 600))
+            }
+            val canvas = drawContext.canvas.gfx()
+            ink.alpha = (255 * shown).toInt()
+            val checkpoint = canvas.saveLayer(0f, 0f, size.width, size.height, ink)
+            for (layer in 0 until SHEETS) sheet(layer) { draw(layer, card, seen(shift(layer), turn(layer))) }
+            canvas.restoreToCount(checkpoint)
+        }
+        // Once the edges of the card are out of sight, the frame takes them over.
+        val edge = (minOf(card.width / size.width, 4f) - 1f) / 3f
+        if (edge > 0f) repeat(SHEETS) { drawRoundRect(Color.White.copy(alpha = .25f), cornerRadius = corner, alpha = shown * edge * (1f - low), style = Stroke(size.width / 600)) }
+    }
+}
+
+private const val SHEETS = 3
+
+/** The frame as a sheet moved by [shift] and turned by [degrees] meets it. */
+private fun DrawScope.seen(shift: Offset, degrees: Float): Rect {
+    val angle = -degrees * kotlin.math.PI.toFloat() / 180f
+    val cos = kotlin.math.cos(angle)
+    val sin = kotlin.math.sin(angle)
+    val corners = listOf(Offset.Zero, Offset(size.width, 0f), Offset(0f, size.height), Offset(size.width, size.height)).map {
+        val from = it - shift - center
+        center + Offset(from.x * cos - from.y * sin, from.x * sin + from.y * cos)
+    }
+    return Rect(corners.minOf { it.x }, corners.minOf { it.y }, corners.maxOf { it.x }, corners.maxOf { it.y })
 }
 
 @Composable

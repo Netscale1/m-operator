@@ -35,6 +35,7 @@ import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.semantics.contentDescription
@@ -52,14 +53,29 @@ import kotlin.math.abs
 
 /** Diagonal-hatched disc used for empty steps and out-of-key notes. */
 fun DrawScope.hatchCircle(c: Offset, r: Float, color: Color = Color(Pal.HATCH)) {
-    val path = Path().apply { addOval(androidx.compose.ui.geometry.Rect(c, r)) }
-    clipPath(path) {
-        val step = r * 0.24f
-        var x = -2 * r
-        while (x < 2 * r) {
-            drawLine(color, Offset(c.x + x, c.y + r), Offset(c.x + x + 2 * r, c.y - r), r * 0.08f)
-            x += step
-        }
+    val lines = hatches.getOrPut(r) { if (hatches.size > 8) hatches.clear(); hatch(r) }
+    translate(c.x, c.y) { drawPath(lines, color) }
+}
+
+private val hatches = HashMap<Float, Path>()
+
+/** The lines of a disc, each cut by its edge: clipping them to the disc instead is costly while a card moves. */
+private fun hatch(r: Float) = Path().apply {
+    val diagonal = kotlin.math.sqrt(.5f)
+    fun point(across: Float, end: Int, first: Boolean) {
+        val along = end * kotlin.math.sqrt((r * r - across * across).coerceAtLeast(0f))
+        val x = (across + along) * diagonal
+        val y = (across - along) * diagonal
+        if (first) moveTo(x, y) else lineTo(x, y)
+    }
+    var middle = -r * diagonal
+    while (middle < r * 1.04f) {
+        val from = maxOf(middle - r * .04f, -r)
+        val to = minOf(middle + r * .04f, r)
+        for (i in 0..4) point(from + (to - from) * i / 4, 1, i == 0)
+        for (i in 4 downTo 0) point(from + (to - from) * i / 4, -1, false)
+        close()
+        middle += r * .24f * diagonal
     }
 }
 
@@ -661,42 +677,64 @@ fun KeypadPage(
     }
 }
 
-/** The vertical displacement is relative to the pressed cell, including motion outside it. */
-private fun Modifier.stepGesture(state: AppState, k: Int): Modifier = pointerInput(k, state.track, state.pattern, state.edit) {
+/**
+ * A step in EDIT. The vertical displacement is relative to the pressed cell, including motion outside it.
+ * On the FX track a finger that stays still opens the effects of the step, which goes back to what it was, and
+ * a slide sideways picks one of several.
+ */
+internal fun Modifier.stepGesture(state: AppState, k: Int, fx: Boolean = false): Modifier = pointerInput(state, k, state.track, state.pattern, state.edit) {
     awaitEachGesture {
         val down = awaitFirstDown(requireUnconsumed = false)
         down.consume()
         state.holdPattern(true)
-        val lane = state.song.steps[state.pattern][state.track]
+        val lane = state.stepLane
         val before = state.stepDown(k)
         val initialMask = lane[k]
-        var cellsUp = 0f
+        val voice = state.stepVoice(k)
         var completed = false
         var dragging = false
+        var sideways = false
+        var held = false
         var dragOrigin = down.position
+        var last = down.uptimeMillis
         try {
             while (true) {
-                val ev = awaitPointerEvent()
+                val ev = if (!fx || dragging || held) awaitPointerEvent()
+                else withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis - (last - down.uptimeMillis)) { awaitPointerEvent() }
+                if (ev == null) {
+                    held = true
+                    lane[k] = before
+                    state.bump()
+                    if (state.fxMenu == null) state.openFxMenu(k)
+                    continue
+                }
                 val c = ev.changes.firstOrNull { it.id == down.id } ?: break
                 if (c.isConsumed) break
+                last = c.uptimeMillis
+                if (held) {
+                    c.consume()
+                    if (!c.pressed) break
+                    continue
+                }
                 if (!c.pressed) {
-                    state.stepUp(k, before, cellsUp)
+                    state.stepUp(k, before, dragging)
                     completed = true
                     c.consume()
                     break
                 }
-                if (!dragging && (c.position - down.position).getDistance() >= 10f) {
+                if (!dragging && (c.position - down.position).getDistance() >= viewConfiguration.touchSlop) {
                     dragging = true
                     dragOrigin = c.previousPosition
+                    val moved = c.position - down.position
+                    sideways = fx && before != 0 && abs(moved.x) > abs(moved.y) && state.turnFx(k, next = moved.x > 0)
                 }
-                if (dragging) {
-                    cellsUp = (dragOrigin.y - c.position.y) / size.height
-                    state.stepDrag(k, initialMask, cellsUp)
+                if (dragging && !sideways) {
+                    state.stepDrag(k, initialMask, (dragOrigin.y - c.position.y) / size.height, voice)
                 }
                 c.consume()
             }
         } finally {
-            if (!completed) { lane[k] = before; state.bump() }
+            if (!completed && !held) { lane[k] = before; state.bump() }
             state.holdPattern(false)
         }
     }
@@ -939,55 +977,12 @@ private fun Modifier.liveFxPad(state: AppState, k: Int) = pointerInput(state, k)
     }
 }
 
-private fun Modifier.fxStepGesture(state: AppState, k: Int): Modifier =
-    pointerInput(state, state.pattern, k) {
-        val increment = 12.dp.toPx()
-        awaitEachGesture {
-            val down = awaitFirstDown(requireUnconsumed = false)
-            down.consume()
-            state.holdPattern(true)
-            val lane = state.song.fxSteps[state.pattern]
-            val before = lane[k]
-            val initial = if (before == 0) state.fxSelected else before.countTrailingZeroBits()
-            fun set(mask: Int) {
-                if (lane[k] != mask) {
-                    lane[k] = mask
-                    state.bump()
-                }
-            }
-            if (before == 0) set(1 shl initial)
-            var completed = false
-            var dragged = false
-            try {
-                while (true) {
-                    val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
-                    if (change.isConsumed) break
-                    val dy = down.position.y - change.position.y
-                    if (abs(dy) > viewConfiguration.touchSlop) dragged = true
-                    if (dragged) {
-                        val fx = (initial + (dy / increment).roundToInt()).coerceIn(0, 15)
-                        set(if (fx == initial && before != 0) before else 1 shl fx)
-                    }
-                    change.consume()
-                    if (!change.pressed) {
-                        if (!dragged && before != 0) set(0)
-                        completed = true
-                        break
-                    }
-                }
-            } finally {
-                if (!completed) set(before)
-                state.holdPattern(false)
-            }
-        }
-    }
-
 @Composable
-fun FxPage(state: AppState, interactive: Boolean = true, editing: Boolean = state.edit) {
+fun FxPage(state: AppState, interactive: Boolean = true) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val cw = maxWidth / 4
         val ch = maxHeight / 4
-        CardCanvas(Modifier.fillMaxSize(), if (editing) Color(0xFFD3D7D2) else Color(0xFFD9D2CB)) { layer ->
+        CardCanvas(Modifier.fillMaxSize(), FX_FACE) { layer ->
             state.version
             state.frame
             if (layer == 0) { gridLines(4, 4); return@CardCanvas }
@@ -995,32 +990,16 @@ fun FxPage(state: AppState, interactive: Boolean = true, editing: Boolean = stat
             for (k in 0 until 16) {
                 val x = (k % 4) * cell.width
                 val y = (k / 4) * cell.height
-                val center = Offset(x + cell.width / 2, y + cell.height / 2)
-                if (editing) {
-                    val mask = state.song.fxSteps[state.pattern][k]
-                    if (mask == 0) {
-                        if (layer == 2) hatchCircle(center, cell.minDimension * .4f, Color(0xFF97979C))
-                        continue
-                    }
-                    val multiple = mask.countOneBits() > 1
-                    val fx = mask.countTrailingZeroBits()
-                    val radius = cell.minDimension * (if (k == state.editorStep) .44f else .4f)
-                    if (layer == 1) drawCircle(Color(if (multiple) Pal.HATCH else Picto.fxColor(fx)),
-                        radius * .78f, center, style = Stroke(radius * .44f))
-                    if (layer == 2) drawLabel(if (multiple) "≡" else (fx + 1).toString(),
-                        center.x, center.y + radius * .27f, radius * .78f, INK, PaintAlign.CENTER)
-                } else if (layer == 1) {
+                if (layer == 1) {
                     val active = k in state.heldPads || state.engine.effectiveFxMask and (1 shl k) != 0
-                    scale(if (active) 1.107f else 1f, center) {
+                    scale(if (active) 1.107f else 1f, fxPivot(k, x, y, cell.width)) {
                         drawIntoCanvas { Picto.drawFx(it.gfx(), k, x, y, cell.width) }
                     }
                 }
             }
         }
         if (interactive) for (k in 0 until 16) {
-            Box(Modifier.offset(cw * (k % 4), ch * (k / 4)).size(cw, ch)
-                .then(if (editing) Modifier.fxStepGesture(state, k)
-                    else Modifier.liveFxPad(state, k)))
+            Box(Modifier.offset(cw * (k % 4), ch * (k / 4)).size(cw, ch).liveFxPad(state, k))
         }
     }
 }

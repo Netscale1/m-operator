@@ -24,11 +24,27 @@ class MasterFx {
 
     fun engage(n: Int, stepSamples: Double) = engageMask(if (n < 0) 0 else 1 shl n, stepSamples)
 
+    /** Effects pressed once FREEZE has caught its sound, which shape the frozen sound instead of the input it no longer hears. */
+    private var afterFreeze = 0
+
     fun engageMask(mask: Int, stepSamples: Double) {
+        if (mask and (1 shl Fx.FREEZE) != 0 && resting(Fx.FREEZE)) {
+            // Whatever is already playing is captured as it sounds. FREEZE still passes
+            // its input here, so moving an effect to the other side cannot be heard.
+            afterFreeze = 0
+        } else for (fx in Fx.LOWPASS..Fx.RISE) if (mask and (1 shl fx) != 0 && resting(fx)) {
+            afterFreeze = if (resting(Fx.FREEZE) || !mono[0].frozen) afterFreeze and (1 shl fx).inv() else afterFreeze or (1 shl fx)
+        }
         if (fades[1].engage(mask and (1 shl Fx.DELAY) != 0)) echo.reset()
         if (fades[2].engage(mask and (1 shl Fx.PHASER) != 0)) phaser.reset()
         if (fades[0].engage(mask and (1 shl Fx.LOFI_ANALOG) != 0)) analog.reset()
         mono.forEach { it.engageMask(mask, stepSamples) }
+    }
+
+    private fun stereo(fx: Int) = when (fx) { Fx.LOFI_ANALOG -> 0; Fx.DELAY -> 1; Fx.PHASER -> 2; else -> -1 }
+    private fun resting(fx: Int): Boolean {
+        val pair = stereo(fx)
+        return if (pair >= 0) !fades[pair].active && fades[pair].dry == 1f else mono[0].resting(fx)
     }
 
     /** Each envelope measures the same block that its filter processes, including at punch-in. */
@@ -36,36 +52,44 @@ class MasterFx {
                      stepSamples: Double, swing: Float = 0f, rightInput: FloatArray = input) {
         require(count in 1..32)
         fades.forEach { it.begin(count) }
-        if (fades[0].processing) analog.begin(count)
+        mono.forEach { it.begin(count) }
         input.copyInto(leftBlock, endIndex = count)
         rightInput.copyInto(rightBlock, endIndex = count)
-        mono[0].filterBlock(leftBlock, count)
-        mono[1].filterBlock(rightBlock, count)
+        val pos = positions[count - 1] + 1.0 / stepSamples
+        for (fx in Fx.LOWPASS..Fx.RISE) if (afterFreeze and (1 shl fx) == 0) unit(fx, count, pos, stepSamples, swing)
+        unit(Fx.FREEZE, count, pos, stepSamples, swing)
+        if (afterFreeze != 0) for (fx in Fx.LOWPASS..Fx.RISE) {
+            if (afterFreeze and (1 shl fx) != 0) unit(fx, count, pos, stepSamples, swing)
+        }
+        unit(Fx.PHASER, count, pos, stepSamples, swing)
         for (sample in 0 until count) {
-            var l = mono[0].beforeAnalog(leftBlock[sample], positions[count - 1] + 1.0 / stepSamples)
-            var r = mono[1].beforeAnalog(rightBlock[sample], positions[count - 1] + 1.0 / stepSamples)
-            for (i in fades.indices) {
-                if (fades[i].processing) {
-                    when (i) {
-                        0 -> analog.process(l, r)
-                        1 -> echo.process(l, r, stepSamples, swing)
-                        2 -> phaser.process(l, r)
-                    }
-                    val wl = when (i) { 0 -> analog.left; 1 -> echo.left; else -> phaser.left }
-                    val wr = when (i) { 0 -> analog.right; 1 -> echo.right; else -> phaser.right }
-                    l = fades[i].mix(l, wl)
-                    r = fades[i].mix(r, wr)
-                    fades[i].advance()
-                }
-                if (i == 0) { l = mono[0].beforeDelay(l); r = mono[1].beforeDelay(r) }
-                if (i == 1) { l = mono[0].beforePhaser(l); r = mono[1].beforePhaser(r) }
-            }
-
-            output[2 * sample] = l
-            output[2 * sample + 1] = r
+            output[2 * sample] = leftBlock[sample]
+            output[2 * sample + 1] = rightBlock[sample]
         }
         fades.forEach { it.end() }
         mono.forEach { it.endBlock() }
+    }
+
+    private fun unit(fx: Int, count: Int, pos: Double, stepSamples: Double, swing: Float) {
+        val pair = stereo(fx)
+        if (pair < 0) {
+            mono[0].process(fx, leftBlock, count, pos)
+            mono[1].process(fx, rightBlock, count, pos)
+            return
+        }
+        val fade = fades[pair]
+        if (!fade.processing) return
+        if (pair == 0) analog.begin(count)
+        for (i in 0 until count) {
+            val l = leftBlock[i]
+            val r = rightBlock[i]
+            when (pair) {
+                0 -> { analog.process(l, r); leftBlock[i] = fade.mix(l, analog.left); rightBlock[i] = fade.mix(r, analog.right) }
+                1 -> { echo.process(l, r, stepSamples, swing); leftBlock[i] = fade.mix(l, echo.left); rightBlock[i] = fade.mix(r, echo.right) }
+                else -> { phaser.process(l, r); leftBlock[i] = fade.mix(l, phaser.left); rightBlock[i] = fade.mix(r, phaser.right) }
+            }
+            fade.advance()
+        }
     }
 }
 

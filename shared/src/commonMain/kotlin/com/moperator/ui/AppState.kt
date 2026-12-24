@@ -68,6 +68,12 @@ class AppState(
     /** Per track: the drum pad last played, and the melodic note last played. */
     val padSel = mutableStateListOf(0, 0, 0, 0)
     val noteSel = mutableStateListOf(12, 12, 12, 12)
+    /** The effect last played, which EDIT puts on a step. */
+    var fxSel = 0; private set
+    /** Among the effects of the step last touched in EDIT, the one that slides change. */
+    private var fxFocus = 0
+    private var fxFocusStep = -1
+    private var fxFocusSince = 0L
     var edit by mutableStateOf(false)
     var liveRec by mutableStateOf(false)
     private var recBeat = -1.0
@@ -79,7 +85,6 @@ class AppState(
     var version by mutableIntStateOf(0); private set
     var frame by mutableLongStateOf(0L); private set
     var chain by mutableStateOf(intArrayOf(0)); private set
-    var fxSelected by mutableIntStateOf(0); private set
     val editorStep get() = if (playing) step.coerceAtLeast(0) else 0
     val xyTrack get() = if (fxPanel) TRACKS else track
 
@@ -282,6 +287,7 @@ class AppState(
             padSel[t] = song.tracks[t].clip?.firstSlice() ?: 0
             noteSel[t] = 12
         }
+        fxSel = 0
         activateChain(if (sequenceSuspended) intArrayOf(0) else song.chain)
     }
 
@@ -316,10 +322,14 @@ class AppState(
     }
 
     /** SAMPLE's AUTO / MAN switch: generate patterns automatically, or preserve existing steps. */
-    var autoGenerate by mutableStateOf(prefs.getBoolean("autoSlice", true)); private set
+    enum class AutoMode(val label: String) { MAN("MAN"), AUTO1("AUTO 1"), AUTO2("AUTO 2") }
+    var autoMode by mutableStateOf(AutoMode.entries.firstOrNull { it.name == prefs.getString("autoMode", null) }
+        ?: if (prefs.getBoolean("autoSlice", true)) AutoMode.AUTO1 else AutoMode.MAN); private set
+    val autoGenerate get() = autoMode != AutoMode.MAN
 
     fun toggleAutoGenerate() {
-        autoGenerate = !autoGenerate
+        autoMode = AutoMode.entries[(autoMode.ordinal + 1) % AutoMode.entries.size]
+        prefs.putString("autoMode", autoMode.name)
         prefs.putBoolean("autoSlice", autoGenerate)
     }
 
@@ -438,6 +448,7 @@ class AppState(
                     pruneClips()
                     load()
                     autoPatterns.reset()
+                    extendedAutoPatterns.reset()
                     loadClips()
                     prefs.putString("project", projectId)
                     projectStore.save(projectId, projectName, song.toJson())
@@ -531,6 +542,9 @@ class AppState(
     }
 
     fun releaseTouches() {
+        closeFxMenu()
+        fxFocusStep = -1
+        fxAdded.clear()
         if (!fxPanel) heldPads.forEach { engine.release(track, it) }
         heldPads.clear()
         setFx(-1)
@@ -560,17 +574,37 @@ class AppState(
 
     // ------------------------------------------------------------ keypad
 
+    /** The step whose effects are open for editing. */
+    var fxMenu by mutableStateOf<Int?>(null); private set
+
+    fun openFxMenu(k: Int) {
+        fxAdded.clear()
+        if (fxMenu == null) holdPattern(true)
+        fxMenu = k
+    }
+
+    fun closeFxMenu() {
+        if (fxMenu != null) holdPattern(false)
+        fxMenu = null
+    }
+
+    fun pressFxMenu(part: Int) {
+        val k = fxMenu ?: return
+        when (part) {
+            in 0..15 -> song.fxSteps[pattern].let { it[k] = it[k] xor (1 shl part) }
+            FX_MENU_CLEAR -> song.fxSteps[pattern][k] = 0
+            else -> return closeFxMenu()
+        }
+        bump()
+    }
+
     /** SLICES in EDIT auditions the sample even though EDIT arms recording. */
     fun padDown(k: Int, audition: Boolean = false) {
         heldPads.add(k)
         val t = track
         when {
-            fxPanel && edit -> {
-                val lane = song.fxSteps[pattern]
-                lane[k] = if (lane[k] != 0) 0 else 1 shl fxSelected
-            }
             fxPanel -> {
-                fxSelected = k
+                fxSel = k
                 if (liveRec && !playing) transport(true)
                 syncHeldFx()
             }
@@ -591,19 +625,77 @@ class AppState(
         bump()
     }
 
+    /** What EDIT writes: the steps of the FX track or of the selected one. */
+    val stepLane: IntArray get() = if (fxPanel) song.fxSteps[pattern] else song.steps[pattern][track]
+
     /** An empty step is inserted on press; an existing step is removed only by a tap. */
     fun stepDown(k: Int): Int {
-        val mask = song.steps[pattern][track][k]
-        if (mask == 0) {
-            val sound = if (melodic) noteSel[track] else padSel[track]
-            song.set(pattern, track, k, sound, true)
-        }
+        val mask = stepLane[k]
+        if (mask == 0) stepLane[k] = 1 shl if (fxPanel) fxSel else if (melodic) noteSel[track] else padSel[track]
+        if (fxPanel) focusFx(k, stepVoice(k))
         bump()
         return mask
     }
 
-    fun stepDrag(k: Int, initialMask: Int, cellsUp: Float) {
-        val initialSound = initialMask.countTrailingZeroBits()
+    /** The sound or effect of step [k] that a slide changes: the first, or the one picked by [turnFx]. */
+    fun stepVoice(k: Int): Int {
+        val mask = stepLane[k]
+        val picked = fxPanel && fxFocusStep == pattern * 16 + k && mask and (1 shl fxFocus) != 0
+        return if (picked) fxFocus else mask.countTrailingZeroBits()
+    }
+
+    /** The effects added to the step in use by sliding, each with the one picked before it. */
+    private val fxAdded = ArrayList<Pair<Int, Int>>()
+
+    private fun focusFx(k: Int, fx: Int) {
+        val at = pattern * 16 + k
+        if (fxFocusStep != at) fxAdded.clear()
+        if (fxFocusStep != at || fxFocus != fx) fxFocusSince = nanoTime()
+        fxFocusStep = at
+        fxFocus = fx
+    }
+
+    /**
+     * Picks the [next] effect of step [k] or the one before. Past the last it adds one: the last effect used,
+     * or the first free one after the picked, if the step has it already. The way back takes the added one off again.
+     */
+    fun turnFx(k: Int, next: Boolean): Boolean {
+        val (on, free) = (0 until 16).partition { stepLane[k] and (1 shl it) != 0 }
+        val voice = stepVoice(k)
+        fxAdded.removeAll { it.first !in on }
+        val added = fxAdded.lastOrNull()?.takeIf { it.first == voice && on.size > 1 }
+        if (!fxPanel || on.isEmpty() || !next && on.size < 2) return false
+        if (next && voice == on.last() && free.isNotEmpty()) {
+            if (fxSel !in free) fxSel = free.firstOrNull { it > voice } ?: free.first()
+            stepLane[k] = stepLane[k] or (1 shl fxSel)
+            focusFx(k, fxSel)
+            fxAdded += fxSel to voice
+        } else if (!next && added != null) {
+            fxAdded.removeAt(fxAdded.lastIndex)
+            stepLane[k] = stepLane[k] and (1 shl voice).inv()
+            focusFx(k, added.second.takeIf { it in on } ?: on.first { it != voice })
+        } else focusFx(k, on[(on.indexOf(voice) + if (next) 1 else on.size - 1) % on.size])
+        bump()
+        return true
+    }
+
+    /** How far the picked effect of step [k] is through its beat, from 1 to 0 and back, or null when there is nothing to pick. */
+    fun fxBeat(k: Int): Float? {
+        if (fxFocusStep != pattern * 16 + k || song.fxSteps[pattern][k].countOneBits() < 2) return null
+        return .5f + .5f * kotlin.math.cos((nanoTime() - fxFocusSince) / 1e9 * 2 * kotlin.math.PI / .9).toFloat()
+    }
+
+    fun stepDrag(k: Int, initialMask: Int, cellsUp: Float, initialSound: Int = initialMask.countTrailingZeroBits()) {
+        if (fxPanel) {
+            // The picked effect changes and passes over the others, which stay on the step.
+            val others = initialMask and (1 shl initialSound).inv()
+            val free = (0 until 16).filter { others and (1 shl it) == 0 }
+            fxSel = free[kotlin.math.round(free.indexOf(initialSound) + 2f * cellsUp).toInt().coerceIn(free.indices)]
+            stepLane[k] = others or (1 shl fxSel)
+            fxAdded.lastOrNull()?.let { if (it.first == fxFocus) fxAdded[fxAdded.lastIndex] = fxSel to it.second }
+            focusFx(k, fxSel)
+            return bump()
+        }
         val ordinal = if (melodic) initialSound xor 12 else initialSound
         val next = kotlin.math.round(ordinal + 2f * cellsUp).toInt().coerceIn(0, 15)
         val sound = if (melodic) next xor 12 else next
@@ -613,8 +705,9 @@ class AppState(
         bump()
     }
 
-    fun stepUp(k: Int, initialMask: Int, cellsUp: Float) {
-        if (initialMask != 0 && kotlin.math.abs(cellsUp) <= .25f) song.steps[pattern][track][k] = 0
+    /** A slide never clears a step, wherever it ends; a tap does, except on several effects, which it opens. */
+    fun stepUp(k: Int, initialMask: Int, slid: Boolean) {
+        if (initialMask != 0 && !slid) if (fxPanel && initialMask.countOneBits() > 1) openFxMenu(k) else stepLane[k] = 0
         bump()
     }
 
@@ -628,7 +721,6 @@ class AppState(
     fun padUp(k: Int) {
         if (!heldPads.remove(k)) return
         if (fxPanel) {
-            if (edit) return
             syncHeldFx()
         } else {
             // The first drum and lowest key can gate a voice on its first use.
@@ -854,7 +946,8 @@ class AppState(
             var generated = false
             try {
                 val id = "c${currentTimeMillis()}"
-                val automatic = autoGenerate
+                val mode = autoMode
+                val automatic = mode != AutoMode.MAN
                 val result = withContext(Dispatchers.Default) {
                     Analyzer.prepareImport(file, id, "CLIP ${t + 1}", automatic) { p, label ->
                         ensureActive()
@@ -877,7 +970,7 @@ class AppState(
                 if (automatic) {
                     busyProgress = 0.9f
                     busy = "GENERATING PATTERNS"
-                    generatePatterns(t, clip, tonal)
+                    generatePatterns(t, clip, tonal, mode)
                     generated = true
                     animateImport?.let { play ->
                         val reveal = AutoReveal(t, clip, song.steps[0][t], tonal)
@@ -906,9 +999,11 @@ class AppState(
     }
 
     private val autoPatterns = AutoPatterns()
+    private val extendedAutoPatterns = AutoPatterns()
 
-    private fun generatePatterns(t: Int, clip: com.moperator.media.Clip, melodic: Boolean) {
-        autoPatterns.generate(song, t, clip, melodic)
+    private fun generatePatterns(t: Int, clip: com.moperator.media.Clip, melodic: Boolean, mode: AutoMode) {
+        if (mode == AutoMode.AUTO2) extendedAutoPatterns.generateExtended(song, t, clip, melodic)
+        else autoPatterns.generate(song, t, clip, melodic)
         applyChain(intArrayOf(0, 1, 2, 3))
         pattern = 0
     }

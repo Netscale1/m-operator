@@ -108,7 +108,9 @@ class VideoRenderer(private val cellsAcross: Int = 720) : AutoCloseable {
             layer = createBitmap(lw, lh)
             layerCanvas = canvasFor(layer!!)
         }
-        holdSource = engine.playing && effectMask and (1 shl Fx.GATE) != 0 && effectStep % 1.0 >= .2
+        // LOOP restarts the fragment every step: a longer opening lets its picture move before GATE holds it.
+        val opening = if (effectMask and (1 shl Fx.LOOP) != 0) .75 else .2
+        holdSource = engine.playing && effectMask and (1 shl Fx.GATE) != 0 && effectStep % 1.0 >= opening
         for (t in 0 until TRACKS) playback[t] = engine.videoPlayback.get(t)
         val selected = if (previewTrack in 0 until TRACKS) previewTrack!! else engine.videoTrackFor()
         val first = selected.takeIf { song.tracks[it].clip != null } ?: -1
@@ -121,7 +123,7 @@ class VideoRenderer(private val cellsAcross: Int = 720) : AutoCloseable {
         lc.scale(1f, -1f)
         if (first < 0) idle(lc, lw, lh, now) else drawTrack(lc, lw, lh, song, first, engine.videoSources[first], frame)
         lc.restore()
-        val filtered = filters.render(layer!!, effectMask, effectFrame, effectEnvelope, song.videoFilter)
+        val filtered = filters.render(layer!!, effectMask, effectFrame, effectEnvelope, song.videoFilter, holdSource)
         full.set(0f, 0f, w.toFloat(), h.toFloat())
         c.save()
         c.translate(0f, h.toFloat())

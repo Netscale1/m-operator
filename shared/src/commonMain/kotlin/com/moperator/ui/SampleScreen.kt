@@ -2,7 +2,12 @@ package com.moperator.ui
 
 import com.moperator.gfx.Paint
 import com.moperator.gfx.PaintAlign
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -139,7 +144,7 @@ private fun SampleGuide(state: AppState, onClose: () -> Unit) {
             Modifier.align(Alignment.BottomEnd).padding(end = 6.dp, bottom = 74.dp),
             horizontalAlignment = Alignment.End,
         ) {
-            Tag("AUTO GENERATE\nTRACK AND VIDEO\n(ON / OFF)", Color(Pal.ORANGE), Modifier)
+            Tag("AUTO GENERATE\nTRACK AND VIDEO\n(MAN / AUTO 1 / AUTO 2)", Color(Pal.ORANGE), Modifier)
             Box(Modifier.padding(end = 28.dp)) { Arrow(1, Color(Pal.ORANGE), periodMs = 650) }
         }
     }
@@ -147,20 +152,49 @@ private fun SampleGuide(state: AppState, onClose: () -> Unit) {
 
 @Composable
 private fun AutoSwitch(state: AppState) {
-    androidx.compose.foundation.layout.Column(
-        Modifier.clickable(interactionSource = null, indication = null) { state.toggleAutoGenerate() }.padding(4.dp),
+    // Three original vector detents connected by a neutral gate. Each animation
+    // moves along the guide instead of cutting diagonally across the plate.
+    val mode = state.autoMode
+    fun xFor(mode: AppState.AutoMode) = when (mode) {
+        AppState.AutoMode.MAN -> .20f
+        AppState.AutoMode.AUTO1 -> .50f
+        AppState.AutoMode.AUTO2 -> .80f
+    }
+    fun yFor(mode: AppState.AutoMode) = if (mode == AppState.AutoMode.AUTO1) .30f else .78f
+    val x = remember { Animatable(xFor(mode)) }
+    val y = remember { Animatable(yFor(mode)) }
+    LaunchedEffect(mode) {
+        if (x.value != xFor(mode) || y.value != yFor(mode)) {
+            y.animateTo(.54f, tween(85))
+            x.animateTo(xFor(mode), tween(135))
+            y.animateTo(yFor(mode), tween(105))
+        }
+    }
+    Column(
+        Modifier.semantics { contentDescription = "Generation mode ${mode.label}" }
+            .clickable(interactionSource = null, indication = null) { state.toggleAutoGenerate() }.padding(4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Label(if (state.autoGenerate) "AUTO" else "MAN", 13.sp, NAVY)
+        Label(mode.label, 13.sp, NAVY)
         Canvas(Modifier.size(56.dp, 40.dp)) {
             val w = size.width
             val h = size.height
-            val base = Offset(w * 0.5f, h * 0.68f)
-            val knob = if (state.autoGenerate) Offset(w * 0.18f, h * 0.18f) else Offset(w * 0.82f, h * 0.18f)
-            drawRoundRect(Color(Pal.ORANGE), Offset(w * 0.06f, h * 0.48f), Size(w * 0.88f, h * 0.52f), CornerRadius(h * 0.12f))
-            drawLine(Color(0xFFBDBCC6), base, knob, w * 0.08f)
-            drawCircle(NAVY, h * 0.18f, knob)
-            drawRect(INK, Offset(w * 0.3f, h * 0.64f), Size(w * 0.4f, h * 0.12f))
+            fun point(x: Float, y: Float) = Offset(w * x, h * y)
+            drawRoundRect(Color(Pal.ORANGE), point(.04f, .12f), Size(w * .92f, h * .82f), CornerRadius(h * .14f))
+            val neutral = .54f
+            val width = h * .12f
+            drawLine(INK, point(.20f, neutral), point(.80f, neutral), width, StrokeCap.Round)
+            AppState.AutoMode.entries.forEach { detent ->
+                val px = xFor(detent)
+                val py = yFor(detent)
+                drawLine(INK, point(px, neutral), point(px, py), width, StrokeCap.Round)
+                drawCircle(CREAM.copy(alpha = .7f), h * .035f, point(px, py))
+            }
+            // Knob and small stem remain legible above the gate at phone size.
+            val knob = point(x.value, y.value)
+            drawCircle(CREAM, h * .115f, knob)
+            drawCircle(NAVY, h * .093f, knob)
+            drawCircle(CREAM.copy(alpha = .65f), h * .024f, knob - Offset(h * .025f, h * .025f))
         }
     }
 }

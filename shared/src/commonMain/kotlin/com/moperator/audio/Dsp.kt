@@ -286,6 +286,9 @@ class FreezeFx {
     private val synPh = FloatArray(half)
     var writeFrame = 0
         private set
+    private var heard = 0f
+    /** The held sound is complete; what comes in from now on is no longer part of it. */
+    val caught get() = writeFrame > HELD_FRAMES
 
     init {
         var sumW = 0f
@@ -304,6 +307,7 @@ class FreezeFx {
         acc.fill(0f); outQ.fill(0f); op = 0
         synPh.fill(0f)
         writeFrame = 0
+        heard = 0f
     }
 
     fun process(x: Float): Float {
@@ -321,6 +325,12 @@ class FreezeFx {
             im[i] = 0f
         }
         fft.transform(re, im, false)
+        var peak = 0f
+        for (v in inRing) peak = maxOf(peak, kotlin.math.abs(v))
+        // The held sound comes from the first frames. If they were a rest, or effects that had not
+        // started to answer yet, holding them would silence everything: take the next sound instead.
+        if (writeFrame > HELD_FRAMES && heard < AUDIBLE && peak >= AUDIBLE) { writeFrame = 0; heard = 0f }
+        if (writeFrame <= HELD_FRAMES) heard = maxOf(heard, peak)
         val wf = writeFrame
         var recorded = false
         if (wf < frames) {
@@ -364,6 +374,10 @@ class FreezeFx {
     }
 
     companion object {
+        /** The last frame that [readFrame] can reach, and the level below which a frame counts as a rest. */
+        private const val HELD_FRAMES = 21
+        private const val AUDIBLE = .003f
+
         /** The read position for a given number of recorded frames: straight through 4, then slowing towards ~20.4. */
         fun readFrame(writeFrame: Int): Float {
             val w = writeFrame.toFloat()

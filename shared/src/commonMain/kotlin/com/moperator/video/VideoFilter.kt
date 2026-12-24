@@ -37,6 +37,10 @@ internal expect class Gpu() {
     fun close()
 }
 
+/** Effects that change the picture itself, before SPECTRAL_GATE uncovers it. */
+private const val LAYERED = (1 shl Fx.LOWPASS) or (1 shl Fx.ENVELOPE) or (1 shl Fx.HIGHPASS) or (1 shl Fx.LOFI_ANALOG) or
+    (1 shl Fx.CRUSH) or (1 shl Fx.TONAL) or (1 shl Fx.DELAY) or (1 shl Fx.RISE) or (1 shl Fx.PHASER)
+
 /** The video effects (colour cube, dithers, glitches) applied to each rendered layer, shared by the live canvas and MP4 export. */
 internal class VideoFilter : AutoCloseable {
     private val gpu = Gpu()
@@ -50,7 +54,8 @@ internal class VideoFilter : AutoCloseable {
     private var renderedOpacity = 0f
     private var closed = false
 
-    fun render(source: Bitmap, mask: Int, frame: VideoFrame, envelope: Float, opacity: Float): Bitmap = gpu.session {
+    /** [hold] keeps a frozen picture where it is, the way GATE holds the clip. */
+    fun render(source: Bitmap, mask: Int, frame: VideoFrame, envelope: Float, opacity: Float, hold: Boolean = false): Bitmap = gpu.session {
         check(!closed)
         val w = source.width
         val h = source.height
@@ -68,8 +73,8 @@ internal class VideoFilter : AutoCloseable {
         var image = gpu.input(source).apply { linear = true }
         var next = 0
         fun pass(shader: Shader, uniforms: FloatArray = FloatArray(0), tw: Int = w, th: Int = h,
-                 name: String = "full${next++ % 2}", extra: List<GpuTexture> = emptyList()) {
-            val target = target(name, tw, th)
+                 name: String? = null, extra: List<GpuTexture> = emptyList()) {
+            val target = target(name ?: "full${next++ % 2}", tw, th)
             gpu.draw(shader, target, image, extra, uniforms)
             image = target
         }
@@ -78,10 +83,17 @@ internal class VideoFilter : AutoCloseable {
         val history = targets["history"]
         if (on(Fx.FREEZE) && history?.width == w && history.height == h) {
             image = history
-            pass(Shader.FEEDBACK, name = "freezeSource")
+            pass(if (hold) Shader.COPY else Shader.FEEDBACK, name = "freezeSource")
             image.linear = true
         }
         val cameraInput = image
+        // These leave less detail, or a smaller part of the picture, at each pass. FREEZE must not feed on their
+        // output, or it would soon settle on a still: keep the image from before the effects, applied once per frame.
+        val reducing = on(Fx.LOWPASS) || on(Fx.ENVELOPE) || on(Fx.CRUSH) || on(Fx.TONAL)
+        if (reducing) {
+            pass(Shader.COPY, name = "history")
+            image = cameraInput
+        }
         val turn = if (on(Fx.PHASER)) frame.hue - .5f else 0f
         pass(Shader.PHOTO, floatArrayOf(turn - floor(turn), if (on(Fx.PHASER)) 1.5f else 1f, if (on(Fx.RISE)) 1f else 0f,
             if (on(Fx.ENVELOPE)) 1f + (1f - (envelope * 2).coerceIn(0f, 1f)) else 1f, 1f, 0f))
@@ -100,31 +112,62 @@ internal class VideoFilter : AutoCloseable {
             image.linear = false
             pass(Shader.COPY)
         }
+        fun mirror(name: String? = null) {
+            if (on(Fx.DELAY) && frame.repeats > 0) pass(Shader.MIRROR, floatArrayOf((2 * PI / frame.repeats).toFloat()), name = name)
+        }
+        // The noise hash amplifies even one bit of clock rounding; preserve this multiplication.
+        fun analog(name: String? = null) {
+            if (on(Fx.LOFI_ANALOG)) pass(Shader.ANALOG, floatArrayOf(seconds * .05f, seconds * 606.11f, .002f + .05f * .125f, 1f - .5f * 1.2f, .5f * .04f), name = name)
+        }
+        fun palette(amount: Float, name: String? = null) = pass(Shader.PALETTE,
+            floatArrayOf(if (on(Fx.HIGHPASS)) .05f else .3f, amount), extra = listOf(dither!!, lut!!), name = name)
+        val key = on(Fx.SPECTRAL_GATE)
+        // SPECTRAL_GATE uncovers the picture below the colour stage. Alone that is the camera itself; with other
+        // effects it is what they made of it, otherwise the uncovered areas would hide them.
+        var underlay = cameraInput
+        val layered = key && mask and LAYERED != 0
+        if (layered && on(Fx.TONAL)) {
+            val input = image
+            pass(Shader.COPY, name = "underlay0")
+            image.linear = true
+            mirror("underlay1")
+            analog("underlay2")
+            underlay = image
+            image = input
+        }
         if (on(Fx.TONAL)) {
+            // TONAL replaces the colour stage, the only one that HIGHPASS acts on.
+            if (on(Fx.HIGHPASS)) palette(opacity.coerceIn(0f, 1f))
             val color = VideoColors.cycle[(frame.tonalPhase * 12).toInt().mod(12)]
             pass(Shader.BINARY, floatArrayOf(((color shr 16) and 255) / 255f, ((color shr 8) and 255) / 255f, (color and 255) / 255f),
                 extra = listOf(binaryDither!!))
         }
-        if (on(Fx.DELAY) && frame.repeats > 0) pass(Shader.MIRROR, floatArrayOf((2 * PI / frame.repeats).toFloat()))
-        // The feedback buffer is captured before analog, chroma and palette.
-        // Keep its copy separate from the destination copy of the same source.
-        val feedbackInput = image
-        pass(Shader.COPY, name = "history")
-        image = feedbackInput
-        pass(Shader.COPY)
-        // The noise hash amplifies even one bit of clock rounding; preserve this multiplication.
-        if (on(Fx.LOFI_ANALOG)) pass(Shader.ANALOG, floatArrayOf(seconds * .05f, seconds * 606.11f, .002f + .05f * .125f, 1f - .5f * 1.2f, .5f * .04f))
-        if (!on(Fx.TONAL)) pass(Shader.PALETTE, floatArrayOf(if (on(Fx.HIGHPASS)) .05f else .3f, opacity.coerceIn(0f, 1f)),
-            extra = listOf(dither!!, lut!!))
-        if (on(Fx.SPECTRAL_GATE)) {
-            // The camera destination still contains the unprocessed image where chroma discards. GL sets
-            // the filter on the texture object, so the camera input stays nearest-filtered afterwards.
-            cameraInput.linear = false
+        mirror()
+        if (!reducing) {
+            // The feedback buffer is captured before analog, chroma and palette.
+            // Keep its copy separate from the destination copy of the same source.
+            val feedbackInput = image
+            pass(Shader.COPY, name = "history")
+            image = feedbackInput
+            pass(Shader.COPY)
+        }
+        analog()
+        if (layered && !on(Fx.TONAL)) {
+            val input = image
+            // HIGHPASS only acts on the colour stage, so let part of it through.
+            if (on(Fx.HIGHPASS)) palette(opacity.coerceIn(0f, 1f) * .5f, "underlay0") else pass(Shader.COPY, name = "underlay0")
+            underlay = image
+            image = input
+        }
+        if (!on(Fx.TONAL)) palette(opacity.coerceIn(0f, 1f))
+        if (key) {
+            // GL sets the filter on the texture object, so the camera input stays nearest-filtered afterwards.
+            underlay.linear = false
             val h6 = frame.chromaHue * 6f
             val sector = h6.toInt()
             val f = h6 - sector
             val rising = 1f - (1f - f)
-            val key = when (sector) {
+            val keyColor = when (sector) {
                 0 -> floatArrayOf(1f, rising, 0f)
                 1 -> floatArrayOf(1f - f, 1f, 0f)
                 2 -> floatArrayOf(0f, 1f, rising)
@@ -132,7 +175,7 @@ internal class VideoFilter : AutoCloseable {
                 4 -> floatArrayOf(rising, 0f, 1f)
                 else -> floatArrayOf(1f, 0f, 1f - f)
             }
-            pass(Shader.CHROMA, key, extra = listOf(cameraInput))
+            pass(Shader.CHROMA, keyColor, extra = listOf(underlay))
         }
         renderedFrame = frame
         renderedMask = mask

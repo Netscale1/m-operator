@@ -150,9 +150,12 @@ private fun cardTags(state: AppState, upperPage: Int, lowerPage: Int): List<Tag>
             hint("lower", "APPLY FILTER\nAND PITCH ON\nTRACK 1–4", .19f, .45f),
             hint("lower", "SLIDE TO\nADJUST\nFILTER", .5f, .33f, NAVY, 4),
             hint("lower", "SLIDE TO\nADJUST\nPITCH", .5f, .67f, NAVY, 5))
-        state.fxPanel -> listOf(hint("lower", if (state.edit) "ADD EFFECT\nTO PLAY ON\nEACH STEP" else "HOLD TO\nAPPLY\nEFFECT",
+        state.fxPanel -> listOf(hint("lower", if (state.edit) "TAP TO ADD\nOR REMOVE\nEFFECT" else "HOLD TO\nAPPLY\nEFFECT",
             .23f, .1f, if (state.edit) Color(Pal.ORANGE) else yellow, 2, dark = !state.edit),
-            hint("lower", "MORE TOOLS", .90f, .43f, INK, 3))
+            hint("lower", "MORE TOOLS", .90f, .43f, INK, 3)) + if (state.edit) listOf(
+            hint("lower", "SLIDE TO\nCHANGE\nEFFECT", .60f, .53f, Color(Pal.BROWN), 4),
+            hint("lower", "HOLD TO\nCOMBINE\nEFFECTS", .23f, .42f, red, 2),
+            hint("lower", "RIGHT: NEXT OR ADD\nLEFT: BACK OR UNDO\nTAP SEVERAL TO OPEN", .5f, .86f, green, 5)) else emptyList()
         state.edit && upperPage != 4 -> listOf(hint("lower", "EDIT SOUND\nTO PLAY ON\nEACH STEP", .23f, .1f, green, 2),
             hint("lower", "SLIDE TO\nCHANGE\nSOUND", .60f, .53f, Color(Pal.BROWN), 4),
             hint("lower", "MORE TOOLS", .90f, .43f, INK, 3))

@@ -585,7 +585,8 @@ class Engine(private val song: Song) {
             currentPattern = c[min(chainPos, c.size - 1)]
         }
         val p = currentPattern
-        song.videoSteps[p][step].takeIf { it in 0 until TRACKS }?.let { videoTrack = it }
+        // A picture belongs to its own step only; an unwritten step returns to the selected track.
+        videoTrack = song.videoSteps[p][step]
         val held = fxContacts.recordingMask
         if (held != 0) song.fxSteps[p][step] = song.fxSteps[p][step] or held
         if (xyRecord) for (t in 0..TRACKS) if (xyLive[t] >= 0) song.xySteps[p][t][step] = xyLive[t]
@@ -620,9 +621,10 @@ class Engine(private val song: Song) {
         if (!trigger) return
         var playStep = playbackStepIndex
         if (looping) {
-            if (loopStep < 0) loopStep = playStep
+            if (loopStep < 0) loopStep = soundingStep(playStep, stepsPerSecond)
             playStep = loopStep
-            playbackPos = loopStep.toFloat()
+            // Backwards, the same fragment is read from its end.
+            playbackPos = loopStep + if (activeFx and 2 != 0) abs(target * tapeRate) else 0f
         } else loopStep = -1
         for (t in 0 until TRACKS) {
             if (t == manualTrack && manualAge <= .1f) continue
@@ -646,6 +648,45 @@ class Engine(private val song: Song) {
         }
     }
 
+    /**
+     * The step LOOP repeats: the current one or, in a rest, the closest earlier one that can be heard.
+     * Repeating a rest would silence every other effect for as long as LOOP is held.
+     */
+    private fun soundingStep(from: Int, stepsPerSecond: Float): Int {
+        for (back in 0 until 16) {
+            val step = (from - back + 16) % 16
+            if ((0 until TRACKS).any { sounds(it, step, stepsPerSecond) }) return step
+        }
+        return from
+    }
+
+    /** Whether [track]'s latest note is still audible somewhere inside [step]. */
+    private fun sounds(track: Int, step: Int, stepsPerSecond: Float): Boolean {
+        val tr = song.tracks[track]
+        val clip = tr.clip ?: return false
+        if (tr.mute || tr.volume <= 0f) return false
+        for (back in 0 until 16) {
+            val mask = song.steps[currentPattern][track][(step - back + 16) % 16]
+            if (mask == 0) continue
+            for (pad in 0 until 16) if (mask and (1 shl pad) != 0) {
+                // Keys choose their sample when they play; any usable one has the same kind of length.
+                val slice = clip.playableSlice(if (tr.mode == MODE_KEYS) tr.root else pad)
+                    ?: clip.playableSlice(clip.firstSlice()) ?: continue
+                val rate = 2.0.pow((tr.tuneSemis() + if (tr.mode == MODE_KEYS && slice.midi.isFinite())
+                    song.keysMidi(clip.pitchCenter, pad) - slice.midi else 0f) / 12.0)
+                val length = (slice.length * lerp(0.05f, 1f, tr.length)).toInt()
+                val stepLength = SR / stepsPerSecond * rate
+                val from = (back * stepLength).toInt()
+                val to = minOf(length, ((back + 1) * stepLength).toInt())
+                for (i in from until to step 16) {
+                    if (abs(clip.pcm.getOrElse(slice.start + i) { 0f }) > .01f) return true
+                }
+            }
+            return false
+        }
+        return false
+    }
+
     private fun wrapPosition(pos: Float) = pos - floor(pos / 16f) * 16f
 
     private fun playbackStep(pos: Float): Int {
@@ -665,7 +706,10 @@ class Engine(private val song: Song) {
                 if (y >= 0f) 3 else 2
             }
         }
-        return if (playing && videoTrack in 0 until TRACKS) videoTrack else fallback.coerceIn(0, TRACKS - 1)
+        val wanted = if (playing && videoTrack in 0 until TRACKS) videoTrack else fallback.coerceIn(0, TRACKS - 1)
+        if (song.tracks[wanted].clip != null) return wanted
+        // Never leave the screen empty while another track has a picture.
+        return song.tracks.indexOfFirst { it.clip != null }.takeIf { it >= 0 } ?: wanted
     }
 
     /** Live input wins; otherwise what's written into the pattern for this step. */

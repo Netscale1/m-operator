@@ -163,65 +163,54 @@ internal class MonoFx {
         }
     }
 
-    fun endBlock() { fades.forEach { it.end() } }
+    fun begin(count: Int) = fades.forEach { it.begin(count) }
+    fun endBlock() = fades.forEach { it.end() }
 
-    fun filterBlock(data: FloatArray, count: Int) {
-        fades.forEach { it.begin(count) }
-        if (fades[Fx.HIGHPASS].processing) highpass.beginBlock(count, .8f)
-        lowpass.processBlock(data, count)
-        envelope.processBlock(data, count)
+    val frozen get() = frz.caught
+
+    /** True once [fx] has faded out completely and passes its input unchanged. */
+    fun resting(fx: Int) = when (fx) {
+        Fx.LOWPASS -> lowpass.settled
+        Fx.ENVELOPE -> envelope.settled
+        else -> !fades[fx].active && fades[fx].dry == 1f
     }
 
     /** Speed and note repeats are handled by the sample sequencer before this bus. */
-    fun beforeAnalog(x: Float, pos: Double): Float {
-        var y = x
-
-        if (fades[Fx.HIGHPASS].processing) {
-            y = fades[Fx.HIGHPASS].mix(y, highpass.process(y))
-            fades[Fx.HIGHPASS].advance()
+    fun process(fx: Int, data: FloatArray, count: Int, pos: Double) {
+        when (fx) {
+            Fx.LOWPASS -> { lowpass.processBlock(data, count); return }
+            Fx.ENVELOPE -> { envelope.processBlock(data, count); return }
         }
-        if (fades[Fx.GATE].processing) {
-            val phase = (pos + .05) % 1.0
-            val target = if (phase < .6) 1.4f else .1f
-            gate += (target - gate) * .01f
-            y = fades[Fx.GATE].mix(y, gate * y)
-            fades[Fx.GATE].advance()
+        val fade = fades[fx]
+        if (!fade.processing) return
+        val combined = activeMask and CRUSH_INPUT != 0
+        if (fx == Fx.HIGHPASS) highpass.beginBlock(count, .8f)
+        for (i in 0 until count) {
+            val x = data[i]
+            val wet = when (fx) {
+                Fx.HIGHPASS -> highpass.process(x)
+                Fx.GATE -> {
+                    val phase = (pos + .05) % 1.0
+                    val target = if (phase < .6) 1.4f else .1f
+                    gate += (target - gate) * .01f
+                    gate * x
+                }
+                Fx.CRUSH -> crush.process(x, combined)
+                Fx.SPECTRAL_GATE -> sGate.process(x)
+                Fx.TONAL -> tonal.process(x)
+                Fx.RISE -> smear.process(x)
+                Fx.FREEZE -> frz.process(x)
+                else -> x
+            }
+            data[i] = fade.mix(x, wet)
+            fade.advance()
         }
-        return y
-    }
-
-    fun beforeDelay(x: Float): Float {
-        var y = x
-        if (fades[Fx.CRUSH].processing) {
-            y = fades[Fx.CRUSH].mix(y, crush.process(y))
-            fades[Fx.CRUSH].advance()
-        }
-        if (fades[Fx.SPECTRAL_GATE].processing) {
-            y = fades[Fx.SPECTRAL_GATE].mix(y, sGate.process(y))
-            fades[Fx.SPECTRAL_GATE].advance()
-        }
-        if (fades[Fx.TONAL].processing) {
-            y = fades[Fx.TONAL].mix(y, tonal.process(y))
-            fades[Fx.TONAL].advance()
-        }
-        return y
-    }
-
-    fun beforePhaser(x: Float): Float {
-        var y = x
-        if (fades[Fx.RISE].processing) {
-            y = fades[Fx.RISE].mix(y, smear.process(y))
-            fades[Fx.RISE].advance()
-        }
-        if (fades[Fx.FREEZE].processing) {
-            val fw = frz.process(y)
-            y = fades[Fx.FREEZE].mix(y, fw)
-            fades[Fx.FREEZE].advance()
-        }
-        return y
     }
 }
 
+
+/** The effects that CRUSH receives the sound from. */
+private const val CRUSH_INPUT = (1 shl Fx.LOWPASS) or (1 shl Fx.ENVELOPE) or (1 shl Fx.HIGHPASS) or (1 shl Fx.GATE) or (1 shl Fx.LOFI_ANALOG)
 
 /** Fractional sample-and-hold at 3333 Hz followed by six-bit amplitude quantization. */
 private class BitReducer {
@@ -230,12 +219,17 @@ private class BitReducer {
     private var last = 0f
     private var held = 0f
 
-    fun reset() { remaining = 0f }
+    private var level = 0f
 
-    fun process(x: Float): Float {
+    fun reset() { remaining = 0f; level = 0f }
+
+    /** What another effect has made quieter than a few quantization steps gets finer ones, or it would vanish. */
+    fun process(x: Float, combined: Boolean): Float {
+        level = maxOf(kotlin.math.abs(x), level * .9999f)
         if (remaining < 1f) {
             val sampled = previous * (1f - remaining) + last * remaining
-            held = kotlin.math.floor(sampled * 64f + .5f) / 64f
+            val steps = if (combined && level > .0005f) maxOf(64f, 4f / level) else 64f
+            held = kotlin.math.floor(sampled * steps + .5f) / steps
             remaining += SR / 3333f
         }
         previous = last

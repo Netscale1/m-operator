@@ -57,6 +57,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -69,6 +71,7 @@ import kotlin.math.cos
 private val UPPER = listOf("VIDEO", "PATTERN", "MIXER", "TEMPO", "SLICES")
 private const val KEYPADS = 8 // Four tracks with drum and melodic layouts.
 private const val FX_PANEL = KEYPADS * 2
+private const val FX_STEPS_PANEL = FX_PANEL + 1
 private val LOWER = listOf("KEYPAD", "XY")
 private val CARD = RoundedCornerShape(18.dp)
 
@@ -155,9 +158,12 @@ fun MainScreen(state: AppState) {
                 CardPanel(panel, "lower") {
                     val reveal = state.autoReveal
                     if (reveal != null) {
-                        Box(Modifier.fillMaxSize().padding(panel / 12)) { RevealGrid(reveal) }
+                        // The same square as the card it covers: inset on every side only when the panel is square.
+                        Box(Modifier.fillMaxSize().padding(horizontal = panel / 12, vertical = if (columns) panel / 12 else 0.dp)) {
+                            RevealGrid(reveal)
+                        }
                     } else CardRow(lower, panel / 12, nestedLayers = true, reach = reach, vertical = columns) { page ->
-                        if (page == 1) XyCard(state) else KeypadCard(state, sliceEdit)
+                        if (page == 1) XyCard(state) else KeypadCard(state, sliceEdit, columns)
                     }
                 }
             }
@@ -276,23 +282,27 @@ fun MainScreen(state: AppState) {
 }
 
 @Composable
-private fun KeypadCard(state: AppState, sliceEdit: Boolean) {
+private fun KeypadCard(state: AppState, sliceEdit: Boolean, vertical: Boolean = false) {
     state.version
     val keypad = state.track * 2 + if (state.melodic) 1 else 0
     // Keep the outgoing artwork independent of the new EDIT/SLICES state.
     val selected = when {
-        state.fxPanel && state.edit -> FX_PANEL + 1
+        state.fxPanel && state.edit -> FX_STEPS_PANEL
         state.fxPanel -> FX_PANEL
         state.edit && !sliceEdit -> keypad + KEYPADS
         else -> keypad
     }
-    TrackPanels(selected, count = FX_PANEL + 2) { panel, active ->
-        if (panel >= FX_PANEL) FxPage(state, active, editing = panel == FX_PANEL + 1)
-        else KeypadPage(
-            state, (panel % KEYPADS) / 2, active, melodic = panel % 2 == 1,
-            editingSteps = panel >= KEYPADS, sliceEdit = sliceEdit,
-        )
+    TrackPanels(selected, count = FX_STEPS_PANEL + 1) { panel, active ->
+        when (panel) {
+            FX_PANEL -> FxPage(state, active)
+            FX_STEPS_PANEL -> FxSteps(state, active, if (vertical) Offset(0f, -1f) else Offset(-1f, 0f))
+            else -> KeypadPage(
+                state, (panel % KEYPADS) / 2, active, melodic = panel % 2 == 1,
+                editingSteps = panel >= KEYPADS, sliceEdit = sliceEdit,
+            )
+        }
     }
+    if (selected == FX_STEPS_PANEL) FxStepPads(state)
 }
 
 @Composable
@@ -633,7 +643,8 @@ private fun LowerLabels(state: AppState, pager: CardPager, sliceEdit: Boolean, c
         val cardWidth = with(density) { (maxWidth * (5f / 6)).toPx() }
         for (page in 0 until pager.count) {
             val motion = pager.cards[page]
-            if (page == 0 && !state.edit && !state.fxPanel) Row(
+            val clear = state.fxMenu != null
+            if (page == 0 && (clear || !state.edit && !state.fxPanel)) Row(
                 Modifier.align(Alignment.CenterStart).padding(start = modeInset)
                     .graphicsLayer {
                         translationX = (page - pager.offset) * cardWidth * CardPager.PITCH - motion.x * motion.focus * cardWidth / 1200f
@@ -641,20 +652,23 @@ private fun LowerLabels(state: AppState, pager: CardPager, sliceEdit: Boolean, c
                         rotationZ = .5f * motion.angle * motion.focus
                         transformOrigin = TransformOrigin(modePivotX / size.width, .5f - cardWidth * (653f / 1200f) / size.height)
                     }.then(if (compact) Modifier.width(96.dp) else Modifier)
-                    .anchor(state, "mode").clickable(interactionSource = null, indication = null) { state.toggleMode() }.padding(vertical = 4.dp),
+                    .anchor(state, "mode").clickable(interactionSource = null, indication = null) {
+                        if (clear) state.pressFxMenu(FX_MENU_CLEAR) else state.toggleMode()
+                    }.padding(vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Canvas(Modifier.size(11.dp)) {
+                    if (clear) { eraserMark(NAVY); return@Canvas }
                     drawRect(NAVY, Offset(0f, 0f), Size(size.width * 0.65f, size.height * 0.65f), style = Stroke(1.5f))
                     drawRect(NAVY, Offset(size.width * 0.35f, size.height * 0.35f), Size(size.width * 0.65f, size.height * 0.65f), style = Stroke(1.5f))
                 }
                 Spacer(Modifier.width(5.dp))
-                Label(if (state.melodic) "MELODIC" else "DRUMS", 12.sp, NAVY)
+                Label(if (clear) "CLEAR" else if (state.melodic) "MELODIC" else "DRUMS", 12.sp, NAVY)
             }
             Box(Modifier.align(if (compact) Alignment.CenterEnd else Alignment.Center)
                 .padding(end = if (compact) modeInset else 0.dp)
                 .graphicsLayer { translationX = (page - pager.offset) * cardWidth * CardPager.PITCH }) {
-                PageLabel(if (page == 1) "XY" else if (sliceEdit) "KEYPAD" else if (state.edit) "EDIT" else if (state.fxPanel) "FX" else "KEYPAD", labelWidth) {
+                PageLabel(if (page == 1) "XY" else if (sliceEdit) "KEYPAD" else if (clear) "STEP ${state.fxMenu!! + 1}" else if (state.edit) "EDIT" else if (state.fxPanel) "FX" else "KEYPAD", labelWidth) {
                     pager.goTo((pager.current + 1) % pager.count)
                 }
             }
@@ -723,6 +737,7 @@ private fun BottomBar(state: AppState, widest: Dp = 520.dp, height: Dp = 66.dp) 
 
 @Composable
 private fun Overlays(state: AppState, upperPage: Int, lowerPage: Int, renderer: com.moperator.video.VideoRenderer) {
+    FxMenu(state)
     if (state.showFile) FileScreen(state)
     if (state.showSample) SampleScreen(state)
     if (state.preview && !state.importing) Preview(state, renderer)
@@ -792,7 +807,10 @@ private fun Overlays(state: AppState, upperPage: Int, lowerPage: Int, renderer: 
                         "slice view" to "selecting a pad centers its start and keeps the zoom. Each track remembers its view.",
                         "xy" to "swipe the lower panel to XY. EDIT shows pitch above and filter below; drag either lane to edit each step",
                         "video XY" to "select FX, then XY: four corners select videos 1–4. REC records movement; EDIT changes X and Y per step",
-                        "FX" to "hold effects together to combine them; REC records them. EDIT adds the last effect or clears a step",
+                        "FX" to "hold effects together to combine them; REC records them",
+                        "FX steps" to "in EDIT, tap to add the last effect or remove it, slide up / down to change it, slide right to add another, hold to choose several",
+                        "FX combined" to "slide sideways to pick one, which beats, and up / down to change it. Right past the last adds one, left takes it back.",
+                        "FX menu" to "tap a step with several effects to open them. CLEAR empties it",
                         "file" to "songs: new, copy, load, delete, export an mp4 music video",
                     ).forEach { (k, v) ->
                         Row(Modifier.padding(vertical = 3.dp)) {
