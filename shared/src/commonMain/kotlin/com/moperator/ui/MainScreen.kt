@@ -441,7 +441,7 @@ private fun Preview(state: AppState, renderer: com.moperator.video.VideoRenderer
             Spacer(Modifier.height(top))
             BoxWithAspect(Modifier.width(panelWidth)) {
                 Canvas(Modifier.fillMaxSize().padding(horizontal = panelWidth / 12).clip(CARD)) {
-                    state.frame
+                    state.videoTick
                     drawIntoCanvas {
                         renderer.draw(it.gfx(), size.width.toInt(), size.height.toInt(), state.engine, state.song, state.engine.framesRendered, state.videoClock.frame,
                             previewTrack = state.engine.videoTrackFor(if (state.fxPanel) 0 else state.track))

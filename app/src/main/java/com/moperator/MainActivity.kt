@@ -97,6 +97,8 @@ class MainActivity : ComponentActivity() {
             ViewCompat.setSystemGestureExclusionRects(view, listOf(Rect(0, 0, view.width, view.height)))
         }
         val store = ClipStore(File(filesDir, "clips"))
+        audioManager.getProperty(AudioManager.PROPERTY_OUTPUT_FRAMES_PER_BUFFER)?.toIntOrNull()?.takeIf { it > 0 }
+            ?.let { com.moperator.audio.AudioHardware.burst = it }
         engine = Engine(song)
         state = AppState(engine, song, store, ProjectStore(File(filesDir, "projects")), lifecycleScope, com.moperator.platform.Prefs(applicationContext))
         volumeControlStream = AudioManager.STREAM_MUSIC

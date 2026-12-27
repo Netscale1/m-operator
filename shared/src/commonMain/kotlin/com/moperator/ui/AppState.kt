@@ -84,6 +84,8 @@ class AppState(
     var step by mutableIntStateOf(-1); private set
     var version by mutableIntStateOf(0); private set
     var frame by mutableLongStateOf(0L); private set
+    /** Changes when the video moves on, at most 60 times a second. */
+    var videoTick by mutableIntStateOf(0); private set
     var chain by mutableStateOf(intArrayOf(0)); private set
     val editorStep get() = if (playing) step.coerceAtLeast(0) else 0
     val xyTrack get() = if (fxPanel) TRACKS else track
@@ -151,6 +153,7 @@ class AppState(
             videoClock.advance(((nowNanos - videoFrameNanos) / 1e9).toFloat(), engine.effectiveFxMask,
                 song.bpm.toFloat(), song.tracks[engine.videoTrackFor(track)].clip?.frames?.isNotEmpty() == true)
             videoFrameNanos = nowNanos
+            videoTick++
         }
         frame = nowNanos
         val s = if (engine.playing) engine.uiStep else -1
@@ -289,6 +292,7 @@ class AppState(
         }
         fxSel = 0
         activateChain(if (sequenceSuspended) intArrayOf(0) else song.chain)
+        bump()
     }
 
     fun saveProject() {

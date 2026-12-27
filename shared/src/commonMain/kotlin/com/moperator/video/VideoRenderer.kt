@@ -34,6 +34,8 @@ internal class VideoSource {
     private var clip: Clip? = null
     private var frame: VideoFrame? = null
     private var index = -1
+    /** Which picture of the clip [sample] last returned. */
+    val picture get() = index
     private var fresh = 0
     private var fps = 30.0
     private var ticksPerFrame = 512.0
@@ -98,6 +100,12 @@ class VideoRenderer(private val cellsAcross: Int = 720) : AutoCloseable {
     private val filters = VideoFilter()
     private val playback = arrayOfNulls<VideoPlayback>(TRACKS)
     private var holdSource = false
+    private var filtered: Bitmap? = null
+    private var shown: Shown? = null
+
+    /** Everything the filtered picture is made from. Without effects the clock leaves no trace on it. */
+    private data class Shown(val clip: Clip, val picture: Int, val height: Int, val opacity: Float, val mask: Int,
+        val hold: Boolean, val envelope: Float, val frame: VideoFrame?)
 
     fun draw(c: Canvas, w: Int, h: Int, engine: Engine, song: Song, now: Long, frame: VideoFrame, watermark: Boolean = false, previewTrack: Int? = null, effectMask: Int = engine.effectiveFxMask, effectStep: Double = engine.videoStepPosition, effectEnvelope: Float = engine.videoEnvelope, effectFrame: VideoFrame = frame) {
         if (w <= 0 || h <= 0) return
@@ -114,21 +122,20 @@ class VideoRenderer(private val cellsAcross: Int = 720) : AutoCloseable {
         for (t in 0 until TRACKS) playback[t] = engine.videoPlayback.get(t)
         val selected = if (previewTrack in 0 until TRACKS) previewTrack!! else engine.videoTrackFor()
         val first = selected.takeIf { song.tracks[it].clip != null } ?: -1
-        val lc = layerCanvas!!
-        lc.drawColor(0xFF000000.toInt())
-        // The effect pipeline uses camera-texture coordinates (bottom row first).
-        // Android bitmaps use top row first; convert at both display boundaries.
-        lc.save()
-        lc.translate(0f, lh.toFloat())
-        lc.scale(1f, -1f)
-        if (first < 0) idle(lc, lw, lh, now) else drawTrack(lc, lw, lh, song, first, engine.videoSources[first], frame)
-        lc.restore()
-        val filtered = filters.render(layer!!, effectMask, effectFrame, effectEnvelope, song.videoFilter, holdSource)
+        val clip = song.tracks.getOrNull(first)?.clip
+        val picture = clip?.let { sample(it, first, engine.videoSources[first], frame) }
+        val next = if (clip == null || picture == null) null else Shown(clip, engine.videoSources[first].picture, lh, song.videoFilter,
+            effectMask, holdSource, if (effectMask and (1 shl Fx.ENVELOPE) != 0) effectEnvelope else 0f, effectFrame.takeIf { effectMask != 0 })
+        // Filtering reads the picture back from the GPU: do it once for each picture, not for each display frame.
+        if (next == null || next != shown) {
+            filtered = filter(lw, lh, now, song, first, clip, picture, effectMask, effectFrame, effectEnvelope)
+            shown = next
+        }
         full.set(0f, 0f, w.toFloat(), h.toFloat())
         c.save()
         c.translate(0f, h.toFloat())
         c.scale(1f, -1f)
-        c.drawBitmap(filtered, null, full, paint)
+        c.drawBitmap(filtered!!, null, full, paint)
         c.restore()
         if (watermark) {
             text.textSize = h * .022f
@@ -137,24 +144,42 @@ class VideoRenderer(private val cellsAcross: Int = 720) : AutoCloseable {
         }
     }
 
+    private fun filter(lw: Int, lh: Int, now: Long, song: Song, track: Int, clip: Clip?, picture: Bitmap?,
+                       mask: Int, frame: VideoFrame, envelope: Float): Bitmap {
+        val lc = layerCanvas!!
+        lc.drawColor(0xFF000000.toInt())
+        // The effect pipeline uses camera-texture coordinates (bottom row first).
+        // Android bitmaps use top row first; convert at both display boundaries.
+        lc.save()
+        lc.translate(0f, lh.toFloat())
+        lc.scale(1f, -1f)
+        if (clip == null) idle(lc, lw, lh, now) else drawPicture(lc, lw, lh, clip, track, picture)
+        lc.restore()
+        return filters.render(layer!!, mask, frame, envelope, song.videoFilter, holdSource)
+    }
+
     override fun close() {
         filters.close()
         layer?.recycle()
         layer = null
         layerCanvas = null
+        filtered = null
+        shown = null
         playback.fill(null)
     }
 
-    private fun drawTrack(c: Canvas, w: Int, h: Int, song: Song, t: Int, source: VideoSource, frame: VideoFrame) {
-        val currentClip = song.tracks[t].clip ?: return
-        val state = playback[t]?.takeIf { it.clip === currentClip }
-        val clip = state?.clip ?: currentClip
-        val slice = state?.slice ?: clip.slices.getOrNull(clip.firstSlice()) ?: return
-        // The audio cursor already includes pitch, smoothed temporal FX and loop/reverse offsets.
-        val position = state?.position ?: 0.0
-        val srcSec = (position.coerceAtLeast(0.0) / SR).toFloat()
+    /** The slice [track] plays, or the clip's first one. */
+    private fun slice(clip: Clip, track: Int) = playback[track]?.takeIf { it.clip === clip }?.slice ?: clip.slices.getOrNull(clip.firstSlice())
 
-        val bmp = source.sample(clip, srcSec, holdSource, frame)
+    private fun sample(clip: Clip, track: Int, source: VideoSource, frame: VideoFrame): Bitmap? {
+        if (slice(clip, track) == null) return null
+        // The audio cursor already includes pitch, smoothed temporal FX and loop/reverse offsets.
+        val position = playback[track]?.takeIf { it.clip === clip }?.position ?: 0.0
+        return source.sample(clip, (position.coerceAtLeast(0.0) / SR).toFloat(), holdSource, frame)
+    }
+
+    private fun drawPicture(c: Canvas, w: Int, h: Int, clip: Clip, track: Int, bmp: Bitmap?) {
+        val slice = slice(clip, track) ?: return
         if (bmp != null) {
             centerCrop(bmp.width, bmp.height, w, h)
             dst.set(0f, 0f, w.toFloat(), h.toFloat())

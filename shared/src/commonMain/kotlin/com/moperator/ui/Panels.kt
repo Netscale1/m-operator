@@ -125,7 +125,7 @@ fun VideoPage(state: AppState, renderer: VideoRenderer) {
                     renderer.draw(it.gfx(), size.width.toInt(), size.height.toInt(), state.engine, state.song, state.engine.framesRendered, state.videoClock.frame, previewTrack = state.videoTrack)
                 }
             }) { layer ->
-                if (!state.importing) state.frame
+                if (!state.importing) state.videoTick
                 if (state.emptyTrack) {
                     if (layer != 0) return@CardCanvas
                     clipRect {
@@ -388,7 +388,6 @@ fun TempoPage(state: AppState) {
         val h = maxHeight
         CardCanvas(Modifier.fillMaxSize(), Color(0xFFDBCDC6), overlay = { if (it == 2) tempoHands(state) }) { layer ->
             state.version
-            state.frame
 
             val W = size.width
             val H = size.height
@@ -621,9 +620,16 @@ fun KeypadPage(
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val cw = maxWidth / 4
         val ch = maxHeight / 4
+        // Looked at on every frame, but the pads are drawn again only when one lights up or goes out.
+        val lit by androidx.compose.runtime.remember(state, track) { derivedStateOf {
+            state.frame
+            (0 until 16).fold(0) { bits, k ->
+                val age = (state.engine.framesRendered - state.engine.padHitFrame[track][k]).toFloat() / SR
+                if (age in 0f..0.1f) bits or (1 shl k) else bits
+            }
+        } }
         CardCanvas(Modifier.fillMaxSize(), if (editingSteps) Color(0xFFD3D7D2) else if (melodic) Color(0xFFD0CDCE) else Color(0xFFD3D5D1)) { layer ->
             if (layer == 0) { gridLines(4, 4); return@CardCanvas }
-            state.frame
             state.version
             val t = track
             val tr = state.song.tracks[track]
@@ -632,10 +638,9 @@ fun KeypadPage(
             for (k in 0 until 16) {
                 val x = (k % 4) * cell.width
                 val y = (k / 4) * cell.height
-                val age = (state.engine.framesRendered - state.engine.padHitFrame[t][k]).toFloat() / SR
                 val pulse = if (editingSteps) {
                     if (k == state.editorStep) 1f else 0f
-                } else if (k in state.heldPads || age in 0f..0.1f) 1f else 0f
+                } else if (k in state.heldPads || lit and (1 shl k) != 0) 1f else 0f
                 if (editingSteps || clip != null) {
                     if (pulse > 0.01f) {
                         scale(1f + (if (editingSteps) .1f else .107f) * pulse, Offset(x + cell.width / 2, y + cell.height / 2)) {
@@ -788,6 +793,7 @@ private const val XY_INSET = .0625f
 @Composable
 fun XyPage(state: AppState, track: Int = state.xyTrack, interactive: Boolean = true, editing: Boolean = state.edit) {
     var touch by remember { mutableStateOf<Offset?>(null) }
+    val ghost by androidx.compose.runtime.remember(state, track) { derivedStateOf { state.frame; state.engine.xyNow[track] } }
     CardCanvas(
         Modifier
             .fillMaxSize()
@@ -848,7 +854,7 @@ fun XyPage(state: AppState, track: Int = state.xyTrack, interactive: Boolean = t
             },
         background = if (editing) Color(0xFFDFCDC6) else Color(0xFFDED4CD),
     ) { layer ->
-        if (editing || layer == 2) state.frame
+        if (editing) state.frame
         val w = size.width
         val h = size.height
         if (!editing || layer == 0) xyBackground(w, h, layer)
@@ -878,7 +884,7 @@ fun XyPage(state: AppState, track: Int = state.xyTrack, interactive: Boolean = t
         fun posOf(x: Float, y: Float) = Offset(w * (XY_INSET + (1f - 2f * XY_INSET) * x), h * (XY_INSET + (1f - 2f * XY_INSET) * (1f - y)))
         fun posOf(v: Int) = posOf(xyX(v), xyY(v))
         touch?.let { drawCircle(Color(0xFF000005).copy(alpha = 0.55f), w * 0.056f, posOf(it.x, it.y)) }
-        val now = state.engine.xyNow[track]
+        val now = ghost
         if (touch == null && now >= 0) {
             // automation playing back: a ghost finger
             val p = posOf(now)
@@ -982,16 +988,16 @@ fun FxPage(state: AppState, interactive: Boolean = true) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val cw = maxWidth / 4
         val ch = maxHeight / 4
+        val sounding by androidx.compose.runtime.remember(state) { derivedStateOf { state.frame; state.engine.effectiveFxMask } }
         CardCanvas(Modifier.fillMaxSize(), FX_FACE) { layer ->
             state.version
-            state.frame
             if (layer == 0) { gridLines(4, 4); return@CardCanvas }
             val cell = Size(size.width / 4, size.height / 4)
             for (k in 0 until 16) {
                 val x = (k % 4) * cell.width
                 val y = (k / 4) * cell.height
                 if (layer == 1) {
-                    val active = k in state.heldPads || state.engine.effectiveFxMask and (1 shl k) != 0
+                    val active = k in state.heldPads || sounding and (1 shl k) != 0
                     scale(if (active) 1.107f else 1f, fxPivot(k, x, y, cell.width)) {
                         drawIntoCanvas { Picto.drawFx(it.gfx(), k, x, y, cell.width) }
                     }
