@@ -42,8 +42,7 @@ fun MainViewController(): UIViewController {
         if (state.ready) state.saveProject()
     }
     center.addObserverForName(UIApplicationDidEnterBackgroundNotification, null, main) { _ ->
-        state.releaseTouches()
-        state.transport(false)
+        state.leave()
         engine.stop()
     }
     center.addObserverForName(UIApplicationWillEnterForegroundNotification, null, main) { _ -> engine.start() }

@@ -14,6 +14,33 @@ import com.moperator.platform.name
 import com.moperator.platform.withLock
 import kotlin.random.Random
 
+/**
+ * The recently displayed images of every clip. A pattern shows the same ones at each turn, about sixty at 120 bpm,
+ * and reading one from its file costs more than everything else done to it.
+ */
+internal object FrameMemory {
+    private const val LIMIT = 64L shl 20
+    private data class Key(val clip: Any, val index: Int)
+    private val images = LinkedHashMap<Key, Bitmap>()
+    private var bytes = 0L
+    private val lock = Lock()
+
+    private val Bitmap.size get() = width.toLong() * height * 4
+
+    fun get(clip: Any, index: Int): Bitmap? = lock.withLock {
+        val key = Key(clip, index)
+        images.remove(key)?.also { images[key] = it }
+    }
+
+    fun put(clip: Any, index: Int, image: Bitmap): Unit = lock.withLock {
+        images.put(Key(clip, index), image)?.let { bytes -= it.size }
+        bytes += image.size
+        while (bytes > LIMIT && images.size > 1) images.remove(images.keys.first())?.let { bytes -= it.size }
+    }
+
+    fun clear(): Unit = lock.withLock { images.clear(); bytes = 0 }
+}
+
 /** Video frames on disk, with only the recently displayed images in memory. */
 internal class StoredFrames(
     private var directory: File,
@@ -25,21 +52,17 @@ internal class StoredFrames(
 ) : AbstractList<Bitmap>(), FrameStore {
     override var size = count; private set
     override val playableFrames get() = playbackLimit.coerceIn(0, size)
-    // The four most recently displayed frames.
-    private val cache = LinkedHashMap<Int, Bitmap>()
+    // This list compares by its images, so [FrameMemory] knows it by this instead.
+    private val identity = Any()
     private val lock = Lock()
 
     private fun file(index: Int) = frameFile(directory, index, format)
 
     override fun get(index: Int): Bitmap = lock.withLock {
         if (index !in 0 until size) throw IndexOutOfBoundsException("Frame $index of $size")
-        cache.remove(index)?.let { cache[index] = it; return it }
-        checkNotNull(ImageCodec.read(file(index))) {
+        FrameMemory.get(identity, index) ?: checkNotNull(ImageCodec.read(file(index))) {
             "Could not read video frame $index"
-        }.also {
-            cache[index] = it
-            if (cache.size > 4) cache.remove(cache.keys.first())
-        }
+        }.also { FrameMemory.put(identity, index, it) }
     }
 
     fun append(bitmap: Bitmap) {

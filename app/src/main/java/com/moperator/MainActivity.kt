@@ -139,8 +139,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStop() {
         super.onStop()
-        state.releaseTouches()
-        state.transport(false)
+        state.leave()
         engine.stop()
     }
 

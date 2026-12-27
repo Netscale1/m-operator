@@ -545,6 +545,13 @@ class AppState(
         fxPanel = true
     }
 
+    /** The app is no longer on screen: stops playing and gives back the memory of the video. */
+    fun leave() {
+        releaseTouches()
+        transport(false)
+        com.moperator.media.FrameMemory.clear()
+    }
+
     fun releaseTouches() {
         closeFxMenu()
         fxFocusStep = -1
