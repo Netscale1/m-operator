@@ -56,12 +56,16 @@ internal class VideoFilter : AutoCloseable {
     private var renderedMask = 0
     private var renderedOpacity = 0f
     private var closed = false
+    private var uploaded: Bitmap? = null
+    private var uploadedArea = FloatArray(0)
 
-    /** [hold] keeps a frozen picture where it is, the way GATE holds the clip. */
-    fun render(source: Bitmap, mask: Int, frame: VideoFrame, envelope: Float, opacity: Float, hold: Boolean = false): Bitmap = gpu.session {
+    /**
+     * Filters the [area] (left, top, width and height, in pixels) of a clip's picture, scaled to [w] by [h]. Such a
+     * picture never changes, so it goes to the GPU once. Without an area, [source] is the whole layer, bottom row first.
+     * [hold] keeps a frozen picture where it is, the way GATE holds the clip. */
+    fun render(source: Bitmap, mask: Int, frame: VideoFrame, envelope: Float, opacity: Float, hold: Boolean = false,
+               w: Int = source.width, h: Int = source.height, area: FloatArray? = null): Bitmap = gpu.session {
         check(!closed)
-        val w = source.width
-        val h = source.height
         // The panel and fullscreen preview may both paint the same display frame.
         if (mask and (1 shl Fx.FREEZE) != 0 && renderedFrame === frame && renderedMask == mask &&
             renderedOpacity == opacity && output?.width == w && output?.height == h
@@ -73,7 +77,23 @@ internal class VideoFilter : AutoCloseable {
         }
         fun on(fx: Int) = mask and (1 shl fx) != 0
         val seconds = frame.seconds
-        var image = gpu.input(source).apply { linear = true }
+        var image: GpuTexture
+        if (area == null) {
+            image = gpu.input(source)
+            uploaded = null
+        } else {
+            val known = targets["layer"]
+            image = target("layer", w, h)
+            if (uploaded !== source || known !== image || !uploadedArea.contentEquals(area)) {
+                val sw = source.width.toFloat()
+                val sh = source.height.toFloat()
+                gpu.draw(Shader.CROP, image, gpu.input(source).apply { linear = true }, emptyList(),
+                    floatArrayOf(area[0] / sw, area[1] / sh, area[2] / sw, area[3] / sh, w.toFloat(), h.toFloat()))
+                uploaded = source
+                uploadedArea = area
+            }
+        }
+        image.linear = true
         var next = 0
         fun pass(shader: Shader, uniforms: FloatArray = FloatArray(0), tw: Int = w, th: Int = h,
                  name: String? = null, extra: List<GpuTexture> = emptyList()) {
@@ -147,12 +167,11 @@ internal class VideoFilter : AutoCloseable {
         }
         mirror()
         if (!reducing) {
-            // The feedback buffer is captured before analog, chroma and palette.
-            // Keep its copy separate from the destination copy of the same source.
-            val feedbackInput = image
-            pass(Shader.COPY, name = "history")
-            image = feedbackInput
-            pass(Shader.COPY)
+            // The feedback buffer is captured before analog, chroma and palette, which only read this image:
+            // keep the image itself and let the old buffer take its place.
+            val name = targets.entries.first { it.value === image }.key
+            val old = targets.put("history", image)
+            if (old == null) targets.remove(name) else targets[name] = old
         }
         analog()
         if (layered && !on(Fx.TONAL)) {
@@ -197,6 +216,7 @@ internal class VideoFilter : AutoCloseable {
         if (closed) return
         closed = true
         targets.clear()
+        uploaded = null
         gpu.close()
     }
 }

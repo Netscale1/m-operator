@@ -102,7 +102,6 @@ class VideoRenderer(private val cellsAcross: Int = 720) : AutoCloseable {
         typeface = Typefaces.SANS_SERIF_BOLD
     }
     private val src = Rect()
-    private val dst = RectF()
     private var layer: Bitmap? = null
     private var layerCanvas: Canvas? = null
     private val filters = VideoFilter()
@@ -172,6 +171,11 @@ class VideoRenderer(private val cellsAcross: Int = 720) : AutoCloseable {
 
     private fun filter(lw: Int, lh: Int, now: Long, song: Song, track: Int, clip: Clip?, picture: Bitmap?,
                        mask: Int, frame: VideoFrame, envelope: Float): Bitmap {
+        if (clip != null && picture != null) {
+            centerCrop(picture.width, picture.height, lw, lh)
+            return filters.render(picture, mask, frame, envelope, song.videoFilter, holdSource, lw, lh,
+                floatArrayOf(src.left.toFloat(), src.top.toFloat(), (src.right - src.left).toFloat(), (src.bottom - src.top).toFloat()))
+        }
         val lc = layerCanvas!!
         lc.drawColor(0xFF000000.toInt())
         // The effect pipeline uses camera-texture coordinates (bottom row first).
@@ -179,7 +183,7 @@ class VideoRenderer(private val cellsAcross: Int = 720) : AutoCloseable {
         lc.save()
         lc.translate(0f, lh.toFloat())
         lc.scale(1f, -1f)
-        if (clip == null) idle(lc, lw, lh, now) else drawClip(lc, lw, lh, clip, track, picture)
+        if (clip == null) idle(lc, lw, lh, now) else drawIcon(lc, lw, lh, clip, track)
         lc.restore()
         return filters.render(layer!!, mask, frame, envelope, song.videoFilter, holdSource)
     }
@@ -204,19 +208,12 @@ class VideoRenderer(private val cellsAcross: Int = 720) : AutoCloseable {
         return source.sample(clip, (position.coerceAtLeast(0.0) / SR).toFloat(), holdSource, frame)
     }
 
-    private fun drawClip(c: Canvas, w: Int, h: Int, clip: Clip, track: Int, bmp: Bitmap?) {
+    /** What stands for a sound without a picture. */
+    private fun drawIcon(c: Canvas, w: Int, h: Int, clip: Clip, track: Int) {
         val slice = slice(clip, track) ?: return
-        if (bmp != null) {
-            centerCrop(bmp.width, bmp.height, w, h)
-            dst.set(0f, 0f, w.toFloat(), h.toFloat())
-            c.drawBitmap(bmp, src, dst, paint)
-        } else {
-            plain.color = 0xFFCCCCCC.toInt()
-            plain.alpha = paint.alpha
-            c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), plain)
-            Category.drawIcon(c, slice.category, w / 2f, h / 2f, min(w, h) * 0.5f, 0xFF000000.toInt())
-        }
-        paint.alpha = 255
+        plain.color = 0xFFCCCCCC.toInt()
+        c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), plain)
+        Category.drawIcon(c, slice.category, w / 2f, h / 2f, min(w, h) * 0.5f, 0xFF000000.toInt())
     }
 
     private fun idle(c: Canvas, w: Int, h: Int, now: Long) {

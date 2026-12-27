@@ -7,14 +7,12 @@ import android.opengl.EGLContext
 import android.opengl.EGLDisplay
 import android.opengl.EGLSurface
 import android.opengl.GLES20.*
-import android.opengl.GLUtils
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
 /** OpenGL ES 2 on a private EGL context. */
 internal actual class Gpu actual constructor() {
     private class Texture(val id: Int, val framebuffer: Int, override var width: Int, override var height: Int) : GpuTexture() {
-        var config: Bitmap.Config? = null
         var appliedLinear = true
         var appliedRepeat = false
     }
@@ -78,29 +76,27 @@ internal actual class Gpu actual constructor() {
     actual fun input(source: Bitmap): GpuTexture {
         val t = input ?: texture(0, 0).also { input = it }
         bind(t, 0)
-        if (t.width == source.width && t.height == source.height && t.config == source.config) {
+        if (t.width == source.width && t.height == source.height) {
             upload(source, replace = true)
         } else {
             upload(source, replace = false)
             t.width = source.width
             t.height = source.height
-            t.config = source.config
         }
         return t
     }
 
-    /** Copies [source] into the bound texture. Plain GL calls cover the usual format; GLUtils handles the others. */
+    /** Copies [source] into the bound texture. */
     private fun upload(source: Bitmap, replace: Boolean) {
         val w = source.width
         val h = source.height
-        if (source.config != Bitmap.Config.ARGB_8888 || source.rowBytes != w * 4) {
-            if (replace) GLUtils.texSubImage2D(GL_TEXTURE_2D, 0, 0, 0, source)
-            else GLUtils.texImage2D(GL_TEXTURE_2D, 0, source, 0)
-            return
-        }
-        if (staging.capacity() != source.byteCount) staging = ByteBuffer.allocateDirect(source.byteCount)
+        // The demo's pictures have 16-bit colour.
+        val pixels = if (source.config == Bitmap.Config.ARGB_8888 && source.rowBytes == w * 4) source
+            else checkNotNull(source.copy(Bitmap.Config.ARGB_8888, false)) { "Could not convert the video picture" }
+        if (staging.capacity() != w * h * 4) staging = ByteBuffer.allocateDirect(w * h * 4)
         staging.clear()
-        source.copyPixelsToBuffer(staging)
+        pixels.copyPixelsToBuffer(staging)
+        if (pixels !== source) pixels.recycle()
         staging.rewind()
         if (replace) glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, staging)
         else glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, staging)

@@ -13,6 +13,30 @@ internal enum class Shader(val glsl: String, val msl: String, uniforms: String =
         "void main() { gl_FragColor=texture2D(image,uv); }",
         "fragment float4 copy(ARGS) { UV return image.sample(si, uv); }",
     ),
+    /** The [area] of a clip's picture (left, top, width, height), turned to bottom row first. Never samples outside it. */
+    CROP(
+        """
+            uniform vec4 area;
+            uniform vec2 size;
+            void main() {
+                vec2 at=gl_FragCoord.xy/size;
+                vec2 location=area.xy+vec2(at.x,1.0-at.y)*area.zw;
+                location=clamp(location,area.xy+texel*.5,area.xy+area.zw-texel*.5);
+                gl_FragColor=vec4(texture2D(image,location).rgb,1.0);
+            }
+        """,
+        """
+            fragment float4 crop(ARGS) {
+                UV
+                float4 area = u[1];
+                float2 at = in.position.xy / u[2].xy;
+                float2 location = area.xy + float2(at.x, 1.0 - at.y) * area.zw;
+                location = clamp(location, area.xy + texel * .5, area.xy + area.zw - texel * .5);
+                return float4(image.sample(si, location).rgb, 1.0);
+            }
+        """,
+        uniforms = "area:4 size:2",
+    ),
     FEEDBACK(
         """
             void main() {

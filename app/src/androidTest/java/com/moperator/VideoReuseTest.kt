@@ -22,7 +22,7 @@ class VideoReuseTest : Instrumentation() {
     private val log = StringBuilder()
 
     override fun onStart() {
-        val result = runCatching { for (mask in listOf(0) + List(16) { 1 shl it } + listOf(0x8001, 0x0510, 0xffff)) run(mask) }
+        val result = runCatching { for (mask in listOf(0) + List(16) { 1 shl it } + listOf(0x8001, 0x0510, 0xffff)) run(mask); colours() }
         result.exceptionOrNull()?.let { log.appendLine(it.stackTraceToString()) }
         finish(if (result.isSuccess) -1 else 0, Bundle().apply { putString("stream", log.toString()) })
     }
@@ -32,6 +32,22 @@ class VideoReuseTest : Instrumentation() {
             b.setPixels(IntArray(96 * 80) { i -> (0xff shl 24) or (((i % 96) * 2 + n) shl 16) or (((i / 96) * 3) shl 8) or ((tint + n * 5) and 255) }, 0, 96, 0, 0, 96, 80)
         }
     }, 30f, List(16) { Slice(it * SR / 4, (it + 1) * SR / 4, Category.TONE, Float.NaN) })
+
+    /** The demo's pictures have 16-bit colour, imported ones 32-bit. */
+    private fun colours() {
+        val looks = listOf(Bitmap.Config.ARGB_8888, Bitmap.Config.RGB_565).map { config ->
+            val picture = Bitmap.createBitmap(120, 200, Bitmap.Config.RGB_565).also { b ->
+                b.setPixels(IntArray(120 * 200) { i -> (0xff shl 24) or (((i % 120) * 2) shl 16) or ((i / 120) shl 8) or 90 }, 0, 120, 0, 0, 120, 200)
+            }.copy(config, false)
+            val song = Song().apply { tracks[0].clip = Clip("c", "c", FloatArray(SR), List(30) { picture }, 30f, listOf(Slice(0, SR, Category.TONE, Float.NaN))) }
+            val out = Bitmap.createBitmap(96, 96, Bitmap.Config.ARGB_8888)
+            VideoRenderer(96).use { it.draw(canvasFor(out), 96, 96, Engine(song), song, 0, VideoClock().frame, previewTrack = 0) }
+            IntArray(96 * 96).also { out.getPixels(it, 0, 96, 0, 0, 96, 96) }
+        }
+        check(looks[0].distinct().size > 4) { "no picture" }
+        check(looks[0].contentEquals(looks[1])) { "16-bit pictures differ" }
+        log.appendLine("colours ok")
+    }
 
     private fun run(mask: Int) {
         val song = Song().apply {
