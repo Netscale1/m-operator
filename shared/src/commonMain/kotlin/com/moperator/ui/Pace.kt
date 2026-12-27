@@ -15,8 +15,6 @@ import kotlinx.coroutines.withTimeoutOrNull
 
 private const val REST_AFTER_NS = 30_000_000_000L
 private const val REST_FRAME_MS = 50L // 20 frames per second.
-// Halves the rate of 120 and 144 Hz displays and keeps that of 60 and 90 Hz ones.
-private const val CONTENT_NS = 10_500_000L
 private const val PAUSE_NS = 1_000_000_000L
 
 /**
@@ -44,19 +42,6 @@ class Pace {
         held = down
         touched = true
         if (resting) resting = false
-    }
-
-    private var lastContent = 0L
-
-    /**
-     * [frame] for what the cards show, at about 60 pictures per second like the original even where the display is
-     * faster. Moving the cards themselves follows every display frame.
-     */
-    suspend fun content(onFrame: (Long) -> Unit) = frame {
-        if (it - lastContent !in 0 until CONTENT_NS) {
-            lastContent = it
-            onFrame(it)
-        }
     }
 
     /** [withFrameNanos] at the current rate. A touch ends the wait at once. */

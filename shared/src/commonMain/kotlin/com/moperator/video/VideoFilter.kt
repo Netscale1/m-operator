@@ -32,10 +32,13 @@ internal expect class Gpu() {
      * [extra] as the shader's other samplers, and [uniforms] as its uniforms in declaration order.
      */
     fun draw(shader: Shader, target: GpuTexture, image: GpuTexture, extra: List<GpuTexture>, uniforms: FloatArray)
-    /** The pixels of [image] after every draw so far, in a bitmap reused across calls. */
+    /** The pixels of [image] after every draw so far, in the oldest of [PICTURES] bitmaps: the screen may still show the others. */
     fun read(image: GpuTexture): Bitmap
     fun close()
 }
+
+/** How many pictures [Gpu.read] keeps. */
+internal const val PICTURES = 4
 
 /** Effects that change the picture itself, before SPECTRAL_GATE uncovers it. */
 private const val LAYERED = (1 shl Fx.LOWPASS) or (1 shl Fx.ENVELOPE) or (1 shl Fx.HIGHPASS) or (1 shl Fx.LOFI_ANALOG) or

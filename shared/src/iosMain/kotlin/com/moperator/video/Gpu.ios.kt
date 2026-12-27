@@ -56,7 +56,8 @@ internal actual class Gpu actual constructor() {
     private val pipelines = mutableMapOf<Shader, MTLRenderPipelineStateProtocol>()
     private val samplers = arrayOfNulls<MTLSamplerStateProtocol>(4)
     private var input: Texture? = null
-    private var output: Bitmap? = null
+    private val pictures = arrayOfNulls<Bitmap>(PICTURES)
+    private var picture = 0
     private var outputBytes = ByteArray(0)
     private var closed = false
 
@@ -122,8 +123,9 @@ internal actual class Gpu actual constructor() {
         outputBytes.usePinned {
             t.mtl.getBytes(it.addressOf(0), (w * 4).toULong(), MTLRegionMake2D(0u, 0u, w.toULong(), h.toULong()), 0u)
         }
-        val bitmap = output?.takeIf { it.native.width == w && it.native.height == h }
-            ?: Bitmap(org.jetbrains.skia.Bitmap()).also { output?.native?.close(); output = it }
+        picture = (picture + 1) % PICTURES
+        val bitmap = pictures[picture]?.takeIf { it.native.width == w && it.native.height == h }
+            ?: Bitmap(org.jetbrains.skia.Bitmap()).also { pictures[picture] = it }
         bitmap.native.installPixels(ImageInfo(w, h, ColorType.RGBA_8888, ColorAlphaType.PREMUL), outputBytes.copyOf(), w * 4)
         bitmap.native.notifyPixelsChanged()
         return bitmap
@@ -180,7 +182,7 @@ internal actual class Gpu actual constructor() {
         closed = true
         commands = null
         pipelines.clear()
-        output?.native?.close()
-        output = null
+        pictures.forEach { it?.native?.close() }
+        pictures.fill(null)
     }
 }

@@ -149,7 +149,7 @@ class AppState(
             metronomeAngle += metronomeVelocity * dt
         }
         // Keep colour updates at most 60 Hz on displays with a higher refresh rate.
-        if (busy != "EXPORTING" && nowNanos / 16_666_667L != videoFrameNanos / 16_666_667L) {
+        if (busy != "EXPORTING" && (nowNanos - videoFrameNanos >= 16_200_000L || nowNanos / 16_666_667L != videoFrameNanos / 16_666_667L)) {
             videoClock.advance(((nowNanos - videoFrameNanos) / 1e9).toFloat(), engine.effectiveFxMask,
                 song.bpm.toFloat(), song.tracks[engine.videoTrackFor(track)].clip?.frames?.isNotEmpty() == true)
             videoFrameNanos = nowNanos

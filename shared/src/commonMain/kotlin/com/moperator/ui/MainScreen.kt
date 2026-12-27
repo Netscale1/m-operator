@@ -33,6 +33,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.preferredFrameRate
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
@@ -81,7 +82,7 @@ fun MainScreen(state: AppState) {
     val video = androidx.compose.runtime.remember(state) { com.moperator.video.LiveVideo() }
     androidx.compose.runtime.DisposableEffect(video) { onDispose { video.close() } }
     LaunchedEffect(Unit) {
-        while (true) state.pace.content { state.poll(it) }
+        while (true) state.pace.frame { state.poll(it); video.present() }
     }
     val upper = rememberSaveable(saver = CardPager.saver(UPPER.size)) { CardPager(UPPER.size) }
     val sliceEdit = state.edit && upper.current == 4 && !state.fxPanel
@@ -98,7 +99,8 @@ fun MainScreen(state: AppState) {
         if (upper.current == 1) state.releasePattern()
     }
 
-    Box(Modifier.fillMaxSize().background(CREAM)) {
+    // The original's rate is enough for what moves by itself. A touch brings the display's own rate back.
+    Box(Modifier.fillMaxSize().preferredFrameRate(60f).background(CREAM)) {
 
         var origin by androidx.compose.runtime.remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
         var verticalCards by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }

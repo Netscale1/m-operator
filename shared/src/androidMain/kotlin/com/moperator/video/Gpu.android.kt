@@ -42,7 +42,8 @@ internal actual class Gpu actual constructor() {
     private var viewportH = 0
     private var pixels = ByteBuffer.allocateDirect(0)
     private var staging = ByteBuffer.allocateDirect(0)
-    private var bitmap: Bitmap? = null
+    private val pictures = arrayOfNulls<Bitmap>(PICTURES)
+    private var picture = 0
     private var closed = false
 
     /** Every call detaches its context, so an export coroutine can resume on a different worker. */
@@ -181,16 +182,15 @@ internal actual class Gpu actual constructor() {
             glBindFramebuffer(GL_FRAMEBUFFER, t.framebuffer)
             currentFramebuffer = t.framebuffer
         }
-        if (bitmap?.width != w || bitmap?.height != h) {
-            bitmap?.recycle()
-            bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-            pixels = ByteBuffer.allocateDirect(w * h * 4).order(ByteOrder.nativeOrder())
-        }
+        if (pixels.capacity() != w * h * 4) pixels = ByteBuffer.allocateDirect(w * h * 4).order(ByteOrder.nativeOrder())
+        picture = (picture + 1) % PICTURES
+        val bitmap = pictures[picture]?.takeIf { it.width == w && it.height == h }
+            ?: Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { pictures[picture] = it }
         pixels.clear()
         glReadPixels(0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, pixels)
         check(glGetError() == GL_NO_ERROR) { "Video filter readback failed" }
         pixels.rewind()
-        return bitmap!!.apply { copyPixelsFromBuffer(pixels) }
+        return bitmap.apply { copyPixelsFromBuffer(pixels) }
     }
 
     /** Binds [t] to [unit] with the filtering and wrapping it carries, which GL stores on the texture object. */
@@ -295,7 +295,7 @@ internal actual class Gpu actual constructor() {
             if (surface != EGL14.EGL_NO_SURFACE) EGL14.eglDestroySurface(display, surface)
             if (context != EGL14.EGL_NO_CONTEXT) EGL14.eglDestroyContext(display, context)
             // The default display is shared with Android's UI renderer; leave its lifetime to Android.
-            bitmap?.recycle()
+            pictures.forEach { it?.recycle() }
             closed = true
         }
     }

@@ -85,6 +85,15 @@ internal class VideoSource {
     }
 }
 
+/** Draws what [VideoRenderer.render] returned, whose rows go from the bottom up, over [w] by [h]. */
+internal fun drawPicture(c: Canvas, picture: Bitmap, w: Float, h: Float, paint: Paint) {
+    c.save()
+    c.translate(0f, h)
+    c.scale(1f, -1f)
+    c.drawBitmap(picture, null, RectF(0f, 0f, w, h), paint)
+    c.restore()
+}
+
 /** Source-clock sampling and the same video filters for preview and export. */
 class VideoRenderer(private val cellsAcross: Int = 720) : AutoCloseable {
     private val paint = Paint(true).apply { isFilterBitmap = true }
@@ -94,7 +103,6 @@ class VideoRenderer(private val cellsAcross: Int = 720) : AutoCloseable {
     }
     private val src = Rect()
     private val dst = RectF()
-    private val full = RectF()
     private var layer: Bitmap? = null
     private var layerCanvas: Canvas? = null
     private val filters = VideoFilter()
@@ -103,15 +111,14 @@ class VideoRenderer(private val cellsAcross: Int = 720) : AutoCloseable {
     private var filtered: Bitmap? = null
     private var shown: Shown? = null
 
-    /** Everything the filtered picture is made from. Without effects the clock leaves no trace on it. */
+    /** Everything the filtered picture is made from, with only what the active effects take from the clock. */
     private data class Shown(val clip: Clip, val picture: Int, val height: Int, val opacity: Float, val mask: Int,
         val hold: Boolean, val envelope: Float, val frame: VideoFrame?)
 
     fun draw(c: Canvas, w: Int, h: Int, engine: Engine, song: Song, now: Long, frame: VideoFrame, watermark: Boolean = false, previewTrack: Int? = null, effectMask: Int = engine.effectiveFxMask, effectStep: Double = engine.videoStepPosition, effectEnvelope: Float = engine.videoEnvelope, effectFrame: VideoFrame = frame) {
         if (w <= 0 || h <= 0) return
         val picture = render(w, h, engine, song, now, frame, previewTrack, effectMask, effectStep, effectEnvelope, effectFrame)
-        full.set(0f, 0f, w.toFloat(), h.toFloat())
-        show(c, picture, full)
+        drawPicture(c, picture, w.toFloat(), h.toFloat(), paint)
         if (watermark) {
             text.textSize = h * .022f
             text.color = Pal.CREAM
@@ -122,16 +129,7 @@ class VideoRenderer(private val cellsAcross: Int = 720) : AutoCloseable {
     /** How many different pictures [render] has made. */
     var pictures = 0; private set
 
-    /** Puts what [render] returned, whose rows go from the bottom up, in [area] of [c]. */
-    internal fun show(c: Canvas, picture: Bitmap, area: RectF) {
-        c.save()
-        c.translate(0f, area.height())
-        c.scale(1f, -1f)
-        c.drawBitmap(picture, null, area, paint)
-        c.restore()
-    }
-
-    /** The filtered picture for a view of [w] by [h]. The next call may change it. */
+    /** The filtered picture for a view of [w] by [h], good for the next [PICTURES] - 1 different ones. */
     internal fun render(w: Int, h: Int, engine: Engine, song: Song, now: Long, frame: VideoFrame, previewTrack: Int? = null, effectMask: Int = engine.effectiveFxMask, effectStep: Double = engine.videoStepPosition, effectEnvelope: Float = engine.videoEnvelope, effectFrame: VideoFrame = frame): Bitmap {
         val lw = cellsAcross.coerceAtLeast(16)
         val lh = max(4, (lw * h.toFloat() / w).roundToInt())
@@ -149,7 +147,7 @@ class VideoRenderer(private val cellsAcross: Int = 720) : AutoCloseable {
         val clip = song.tracks.getOrNull(first)?.clip
         val picture = clip?.let { sample(it, first, engine.videoSources[first], frame) }
         val next = if (clip == null || picture == null) null else Shown(clip, engine.videoSources[first].picture, lh, song.videoFilter,
-            effectMask, holdSource, if (effectMask and (1 shl Fx.ENVELOPE) != 0) effectEnvelope else 0f, effectFrame.takeIf { effectMask != 0 })
+            effectMask, holdSource, if (effectMask and (1 shl Fx.ENVELOPE) != 0) effectEnvelope else 0f, clock(effectMask, effectFrame))
         // Filtering reads the picture back from the GPU: do it once for each picture, not for each display frame.
         if (next == null || next != shown) {
             filtered = filter(lw, lh, now, song, first, clip, picture, effectMask, effectFrame, effectEnvelope)
@@ -157,6 +155,19 @@ class VideoRenderer(private val cellsAcross: Int = 720) : AutoCloseable {
             pictures++
         }
         return filtered!!
+    }
+
+    private fun clock(mask: Int, frame: VideoFrame): VideoFrame? {
+        fun on(fx: Int) = mask and (1 shl fx) != 0
+        // FREEZE feeds each picture to the next one.
+        if (on(Fx.FREEZE)) return frame
+        return VideoFrame(
+            seconds = if (on(Fx.LOFI_ANALOG)) frame.seconds else 0f,
+            hue = if (on(Fx.PHASER)) frame.hue else 0f,
+            chromaHue = if (on(Fx.SPECTRAL_GATE)) frame.chromaHue else 0f,
+            tonalPhase = if (on(Fx.TONAL)) frame.tonalPhase else 0f,
+            repeats = if (on(Fx.DELAY)) frame.repeats else 0,
+        )
     }
 
     private fun filter(lw: Int, lh: Int, now: Long, song: Song, track: Int, clip: Clip?, picture: Bitmap?,
@@ -168,7 +179,7 @@ class VideoRenderer(private val cellsAcross: Int = 720) : AutoCloseable {
         lc.save()
         lc.translate(0f, lh.toFloat())
         lc.scale(1f, -1f)
-        if (clip == null) idle(lc, lw, lh, now) else drawPicture(lc, lw, lh, clip, track, picture)
+        if (clip == null) idle(lc, lw, lh, now) else drawClip(lc, lw, lh, clip, track, picture)
         lc.restore()
         return filters.render(layer!!, mask, frame, envelope, song.videoFilter, holdSource)
     }
@@ -193,7 +204,7 @@ class VideoRenderer(private val cellsAcross: Int = 720) : AutoCloseable {
         return source.sample(clip, (position.coerceAtLeast(0.0) / SR).toFloat(), holdSource, frame)
     }
 
-    private fun drawPicture(c: Canvas, w: Int, h: Int, clip: Clip, track: Int, bmp: Bitmap?) {
+    private fun drawClip(c: Canvas, w: Int, h: Int, clip: Clip, track: Int, bmp: Bitmap?) {
         val slice = slice(clip, track) ?: return
         if (bmp != null) {
             centerCrop(bmp.width, bmp.height, w, h)
