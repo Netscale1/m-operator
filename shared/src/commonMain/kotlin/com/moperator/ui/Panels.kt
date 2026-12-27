@@ -119,29 +119,26 @@ fun VideoPage(state: AppState, video: LiveVideo) {
                 }
                 .verticalDrag { state.nudgeFilter(-it / width) }
         ) {
-            CardCanvas(Modifier.fillMaxSize(), Color(0xFFE0DCD7), layers = 2, overlay = { layer ->
-                if (layer == 1 && !state.importing && !state.preview && state.song.tracks[state.videoTrack].clip != null) drawIntoCanvas {
+            CardCanvas(Modifier.fillMaxSize(), Color(0xFFE0DCD7), layers = 2, overlay = {
+                if (!state.importing && !state.preview && state.song.tracks[state.videoTrack].clip != null) drawIntoCanvas {
                     video.draw(it.gfx(), size.width.toInt(), size.height.toInt())
                 }
-            }) { layer ->
-                if (state.emptyTrack) {
-                    if (layer != 0) return@CardCanvas
-                    clipRect {
-                        var x = -size.height
-                        while (x < size.width) {
-                            drawLine(Color(0xFFD8D5D1), Offset(x, size.height), Offset(x + size.height, 0f), size.width * 0.0032f)
-                            x += size.width / 56
-                        }
+            }, draw = if (!state.emptyTrack) null else empty@{ layer ->
+                if (layer != 0) return@empty
+                clipRect {
+                    var x = -size.height
+                    while (x < size.width) {
+                        drawLine(Color(0xFFD8D5D1), Offset(x, size.height), Offset(x + size.height, 0f), size.width * 0.0032f)
+                        x += size.width / 56
                     }
-                    drawIntoCanvas {
-                        emptyLabel.textSize = size.height * 0.0385f
-                        emptyLabel.textScaleX = 1f
-                        emptyLabel.textScaleX = size.width * 0.2643f / emptyLabel.measureText("TRACK EMPTY")
-                        it.gfx().drawText("TRACK EMPTY", size.width / 2, size.height * 0.5125f, emptyLabel)
-                    }
-                    return@CardCanvas
                 }
-            }
+                drawIntoCanvas {
+                    emptyLabel.textSize = size.height * 0.0385f
+                    emptyLabel.textScaleX = 1f
+                    emptyLabel.textScaleX = size.width * 0.2643f / emptyLabel.measureText("TRACK EMPTY")
+                    it.gfx().drawText("TRACK EMPTY", size.width / 2, size.height * 0.5125f, emptyLabel)
+                }
+            })
         }
     }
 }
@@ -384,7 +381,7 @@ fun TempoPage(state: AppState) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val w = maxWidth
         val h = maxHeight
-        CardCanvas(Modifier.fillMaxSize(), Color(0xFFDBCDC6), overlay = { if (it == 2) tempoHands(state) }) { layer ->
+        CardCanvas(Modifier.fillMaxSize(), Color(0xFFDBCDC6), overlay = { tempoHands(state) }) { layer ->
             state.version
 
             val W = size.width

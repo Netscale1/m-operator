@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.preferredFrameRate
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -42,6 +44,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -251,47 +254,54 @@ private fun inkPaint(background: Color) = Paint().apply {
 /**
  * Each layer contains its real controls and a translucent sheet; the sheets darken where they overlap.
  * Where [TrackPanels] hides the card its sheets fall away. As [gone] nears 1 they leave as in a swipe towards [aside].
- * The layers from [drawn] on are bare sheets.
+ * The layers from [drawn] on are bare sheets, and all of them without a [draw]. [overlay] lies on the top sheet.
  */
 @Composable
-internal fun CardCanvas(modifier: Modifier, background: Color, layers: Int = 3, drawn: Int = layers, aside: Offset = Offset.Zero, gone: () -> Float = { 0f }, overlay: (DrawScope.(Int) -> Unit)? = null, draw: DrawScope.(Int) -> Unit) {
+internal fun CardCanvas(modifier: Modifier, background: Color, layers: Int = 3, drawn: Int = layers, aside: Offset = Offset.Zero, gone: () -> Float = { 0f }, overlay: (DrawScope.() -> Unit)? = null, draw: (DrawScope.(Int) -> Unit)?) {
     val motion = LocalCardMotion.current
     val hidden = LocalTrackHide.current
     val tint = remember(background, layers) { sheetTint(background, layers) }
     val ink = remember(background) { inkPaint(background) }
     val veil = remember { Paint() }
     val visible by remember(motion) { derivedStateOf { motion == null || abs(motion.pager.away(motion.page)) < 1.25f } }
+    // The fade is drawn into the sheet: a layer's own alpha doesn't reach text and video on iOS.
+    fun shown() = (1f - hidden).coerceIn(0f, 1f) * (1f - gone()).coerceIn(0f, 1f) * (motion?.fade ?: 1f)
+    fun GraphicsLayerScope.place(layer: Int) {
+        val swiped = gone()
+        val fallen = hidden
+        if (motion != null && layer > 0) {
+            val spread = motion.spread + swiped
+            translationX = (-layer * motion.x * spread + (1.5f - layer) * motion.y * fallen) * size.width / 1200f
+            translationY = ((layer - 1.5f) * motion.y * spread + 1600f * fallen) * size.width / 1200f
+            rotationZ = -motion.angle * (layer - 1.5f) * (spread + fallen)
+        }
+        translationX += aside.x * swiped * size.width * CardPager.PITCH
+        translationY += aside.y * swiped * size.height * CardPager.PITCH
+    }
+    fun DrawScope.inside(content: () -> Unit) =
+        clipPath(Path().apply { addRoundRect(RoundRect(0f, 0f, size.width, size.height, CornerRadius(size.width * .0625f))) }) { content() }
+    fun DrawScope.faded(paint: Paint, shown: Float, content: () -> Unit) {
+        val canvas = drawContext.canvas.gfx()
+        paint.alpha = (255 * shown).toInt()
+        val checkpoint = canvas.saveLayer(0f, 0f, size.width, size.height, paint)
+        try { content() } finally { canvas.restoreToCount(checkpoint) }
+    }
     Box(modifier) {
         if (visible) for (layer in 0 until layers) {
-            Canvas(Modifier.fillMaxSize().graphicsLayer {
-                val swiped = gone()
-                val fallen = hidden
-                if (motion != null && layer > 0) {
-                    val spread = motion.spread + swiped
-                    translationX = (-layer * motion.x * spread + (1.5f - layer) * motion.y * fallen) * size.width / 1200f
-                    translationY = ((layer - 1.5f) * motion.y * spread + 1600f * fallen) * size.width / 1200f
-                    rotationZ = -motion.angle * (layer - 1.5f) * (spread + fallen)
-                }
-                translationX += aside.x * swiped * size.width * CardPager.PITCH
-                translationY += aside.y * swiped * size.height * CardPager.PITCH
-            }) {
-                // The fade is drawn into the sheet: a layer's own alpha doesn't reach text and video on iOS.
-                val shown = (1f - hidden).coerceIn(0f, 1f) * (1f - gone()).coerceIn(0f, 1f) * (motion?.fade ?: 1f)
+            Canvas(Modifier.fillMaxSize().preferredFrameRate(CALM_RATE).graphicsLayer { place(layer) }) {
+                val shown = shown()
                 if (shown <= 0f) return@Canvas
-                val outline = Path().apply { addRoundRect(RoundRect(0f, 0f, size.width, size.height, CornerRadius(size.width * .0625f))) }
                 drawRoundRect(tint, cornerRadius = CornerRadius(size.width * .0625f), alpha = shown, blendMode = BlendMode.Multiply)
                 drawRoundRect(Color.White.copy(alpha = .25f), cornerRadius = CornerRadius(size.width * .0625f), alpha = shown, style = Stroke(size.width / 600))
-                if (layer < drawn) clipPath(outline) {
-                    val canvas = drawContext.canvas.gfx()
-                    fun faded(paint: Paint, content: () -> Unit) {
-                        paint.alpha = (255 * shown).toInt()
-                        val checkpoint = canvas.saveLayer(0f, 0f, size.width, size.height, paint)
-                        try { content() } finally { canvas.restoreToCount(checkpoint) }
-                    }
-                    faded(ink) { draw(layer) }
-                    if (overlay != null) { if (shown == 1f) overlay(layer) else faded(veil) { overlay(layer) } }
-                }
             }
+            if (draw != null && layer < drawn) MovingLayer(Modifier.fillMaxSize(), { place(layer) }) {
+                val shown = shown()
+                if (shown > 0f) inside { faded(ink, shown) { draw(layer) } }
+            }
+        }
+        if (visible && overlay != null) MovingLayer(Modifier.fillMaxSize(), { place(layers - 1) }) {
+            val shown = shown()
+            if (shown > 0f) inside { if (shown == 1f) overlay() else faded(veil, shown) { overlay() } }
         }
     }
 }

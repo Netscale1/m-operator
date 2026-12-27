@@ -1,3 +1,10 @@
 # The whole app: installed from a file it is not compiled in advance, and these rules tell Android what to compile.
 HSPLcom/moperator/**->**(**)**
 Lcom/moperator/**;
+# What draws it on every frame.
+HSPLandroidx/compose/runtime/**->**(**)**
+HSPLandroidx/compose/ui/**->**(**)**
+HSPLandroidx/compose/foundation/**->**(**)**
+HSPLandroidx/collection/**->**(**)**
+HSPLkotlinx/coroutines/**->**(**)**
+HSPLkotlin/coroutines/**->**(**)**

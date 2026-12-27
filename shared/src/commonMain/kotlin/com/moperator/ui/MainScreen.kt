@@ -99,8 +99,7 @@ fun MainScreen(state: AppState) {
         if (upper.current == 1) state.releasePattern()
     }
 
-    // The original's rate is enough for what moves by itself. A touch brings the display's own rate back.
-    Box(Modifier.fillMaxSize().preferredFrameRate(60f).background(CREAM)) {
+    Box(Modifier.fillMaxSize().preferredFrameRate(CALM_RATE).background(CREAM)) {
 
         var origin by androidx.compose.runtime.remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
         var verticalCards by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
@@ -546,7 +545,7 @@ private fun TopBar(state: AppState, width: Dp, height: Dp) {
         }
         // PLAY: a triangle with softened corners, 26 x 31 dp. It never turns into a stop sign: while
         // the song plays it breathes with the beat, swelling about 19 % on every beat.
-        Canvas(
+        MovingLayer(
             position(.35f, .083f).anchor(state, "play")
                 .semantics { contentDescription = if (state.playing) "STOP" else "PLAY" }
                 .clickable(interactionSource = null, indication = null, role = Role.Button, onClick = state::togglePlay)
@@ -557,7 +556,7 @@ private fun TopBar(state: AppState, width: Dp, height: Dp) {
                         awaitFirstDown().consume()
                         state.togglePlay()
                     }
-                },
+                }
         ) {
             var sc = 1f
             if (state.playing) {
