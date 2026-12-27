@@ -109,6 +109,30 @@ class VideoRenderer(private val cellsAcross: Int = 720) : AutoCloseable {
 
     fun draw(c: Canvas, w: Int, h: Int, engine: Engine, song: Song, now: Long, frame: VideoFrame, watermark: Boolean = false, previewTrack: Int? = null, effectMask: Int = engine.effectiveFxMask, effectStep: Double = engine.videoStepPosition, effectEnvelope: Float = engine.videoEnvelope, effectFrame: VideoFrame = frame) {
         if (w <= 0 || h <= 0) return
+        val picture = render(w, h, engine, song, now, frame, previewTrack, effectMask, effectStep, effectEnvelope, effectFrame)
+        full.set(0f, 0f, w.toFloat(), h.toFloat())
+        show(c, picture, full)
+        if (watermark) {
+            text.textSize = h * .022f
+            text.color = Pal.CREAM
+            c.drawText("M-OPERATOR", w * .05f, h * .96f, text)
+        }
+    }
+
+    /** How many different pictures [render] has made. */
+    var pictures = 0; private set
+
+    /** Puts what [render] returned, whose rows go from the bottom up, in [area] of [c]. */
+    internal fun show(c: Canvas, picture: Bitmap, area: RectF) {
+        c.save()
+        c.translate(0f, area.height())
+        c.scale(1f, -1f)
+        c.drawBitmap(picture, null, area, paint)
+        c.restore()
+    }
+
+    /** The filtered picture for a view of [w] by [h]. The next call may change it. */
+    internal fun render(w: Int, h: Int, engine: Engine, song: Song, now: Long, frame: VideoFrame, previewTrack: Int? = null, effectMask: Int = engine.effectiveFxMask, effectStep: Double = engine.videoStepPosition, effectEnvelope: Float = engine.videoEnvelope, effectFrame: VideoFrame = frame): Bitmap {
         val lw = cellsAcross.coerceAtLeast(16)
         val lh = max(4, (lw * h.toFloat() / w).roundToInt())
         if (layer?.width != lw || layer?.height != lh) {
@@ -130,18 +154,9 @@ class VideoRenderer(private val cellsAcross: Int = 720) : AutoCloseable {
         if (next == null || next != shown) {
             filtered = filter(lw, lh, now, song, first, clip, picture, effectMask, effectFrame, effectEnvelope)
             shown = next
+            pictures++
         }
-        full.set(0f, 0f, w.toFloat(), h.toFloat())
-        c.save()
-        c.translate(0f, h.toFloat())
-        c.scale(1f, -1f)
-        c.drawBitmap(filtered!!, null, full, paint)
-        c.restore()
-        if (watermark) {
-            text.textSize = h * .022f
-            text.color = Pal.CREAM
-            c.drawText("M-OPERATOR", w * .05f, h * .96f, text)
-        }
+        return filtered!!
     }
 
     private fun filter(lw: Int, lh: Int, now: Long, song: Song, track: Int, clip: Clip?, picture: Bitmap?,

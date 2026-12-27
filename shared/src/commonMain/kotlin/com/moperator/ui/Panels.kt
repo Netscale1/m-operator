@@ -46,7 +46,7 @@ import com.moperator.audio.SR
 import com.moperator.audio.xyX
 import com.moperator.audio.xyY
 import kotlin.math.roundToInt
-import com.moperator.video.VideoRenderer
+import com.moperator.video.LiveVideo
 import kotlin.math.abs
 
 // ------------------------------------------------------------------ shared drawing
@@ -94,7 +94,7 @@ internal fun DrawScope.gridLines(cols: Int, rows: Int, color: Color = Color(0xFF
 // ------------------------------------------------------------------ upper pages
 
 @Composable
-fun VideoPage(state: AppState, renderer: VideoRenderer) {
+fun VideoPage(state: AppState, video: LiveVideo) {
     val emptyLabel = androidx.compose.runtime.remember { Paint(true).apply {
         typeface = com.moperator.gfx.Typefaces.SANS_SERIF
         textAlign = PaintAlign.CENTER
@@ -120,12 +120,10 @@ fun VideoPage(state: AppState, renderer: VideoRenderer) {
                 .verticalDrag { state.nudgeFilter(-it / width) }
         ) {
             CardCanvas(Modifier.fillMaxSize(), Color(0xFFE0DCD7), layers = 2, overlay = { layer ->
-                // The opaque preview owns the renderer's mutable output bitmap while visible.
                 if (layer == 1 && !state.importing && !state.preview && state.song.tracks[state.videoTrack].clip != null) drawIntoCanvas {
-                    renderer.draw(it.gfx(), size.width.toInt(), size.height.toInt(), state.engine, state.song, state.engine.framesRendered, state.videoClock.frame, previewTrack = state.videoTrack)
+                    video.draw(it.gfx(), size.width.toInt(), size.height.toInt())
                 }
             }) { layer ->
-                if (!state.importing) state.videoTick
                 if (state.emptyTrack) {
                     if (layer != 0) return@CardCanvas
                     clipRect {

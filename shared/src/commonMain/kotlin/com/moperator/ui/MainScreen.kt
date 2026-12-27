@@ -78,14 +78,22 @@ private val CARD = RoundedCornerShape(18.dp)
 @Composable
 fun MainScreen(state: AppState) {
     BindAutoReveal(state)
-    val renderer = androidx.compose.runtime.remember(state) { com.moperator.video.VideoRenderer() }
-    androidx.compose.runtime.DisposableEffect(renderer) { onDispose { renderer.close() } }
+    val video = androidx.compose.runtime.remember(state) { com.moperator.video.LiveVideo() }
+    androidx.compose.runtime.DisposableEffect(video) { onDispose { video.close() } }
     LaunchedEffect(Unit) {
         while (true) state.pace.frame { state.poll(it) }
     }
     val upper = rememberSaveable(saver = CardPager.saver(UPPER.size)) { CardPager(UPPER.size) }
     val sliceEdit = state.edit && upper.current == 4 && !state.fxPanel
     val lower = rememberSaveable(saver = CardPager.saver(LOWER.size)) { CardPager(LOWER.size) }
+    var deskLayout by remember { mutableStateOf(false) }
+    LaunchedEffect(video) {
+        // Ticks that pass while a picture is being made are skipped.
+        androidx.compose.runtime.snapshotFlow { state.videoTick }.collect {
+            if (!state.importing && (state.preview || deskLayout || upper.away(0) < 1.25f)) video.update(state.engine, state.song, state.videoClock.frame,
+                if (state.preview) state.engine.videoTrackFor(if (state.fxPanel) 0 else state.track) else state.videoTrack)
+        }
+    }
     LaunchedEffect(upper.current) {
         if (upper.current == 1) state.releasePattern()
     }
@@ -94,7 +102,6 @@ fun MainScreen(state: AppState) {
 
         var origin by androidx.compose.runtime.remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
         var verticalCards by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
-        var deskLayout by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
         BoxWithConstraints(Modifier.fillMaxSize().mainPadding().onGloballyPositioned { origin = it.positionInWindow().y }) {
             val density = androidx.compose.ui.platform.LocalDensity.current
             val baseWidth = maxWidth.coerceAtMost(520.dp)
@@ -145,7 +152,7 @@ fun MainScreen(state: AppState) {
                         when (it) { 0 -> if (columns) EDGE_GRAB else Dp.Infinity; 4 -> 0.dp; else -> EDGE_GRAB }
                     }) { page ->
                         when (page) {
-                            0 -> VideoPage(state, renderer)
+                            0 -> VideoPage(state, video)
                             1 -> PatternPage(state)
                             2 -> MixerPage(state)
                             3 -> TempoPage(state)
@@ -167,7 +174,7 @@ fun MainScreen(state: AppState) {
                     }
                 }
             }
-            if (desk) Desk(state, renderer, upper, lower, sliceEdit, maxWidth, maxHeight, fold)
+            if (desk) Desk(state, video, upper, lower, sliceEdit, maxWidth, maxHeight, fold)
             else if (columns) {
                 val areaTop = fold?.second ?: 0.dp
                 val areaHeight = maxHeight - areaTop
@@ -277,7 +284,7 @@ fun MainScreen(state: AppState) {
                 }
             }
         }
-        Overlays(state, upper.current, lower.current, renderer)
+        Overlays(state, upper.current, lower.current, video)
     }
 }
 
@@ -320,7 +327,7 @@ private fun XyCard(state: AppState) {
  */
 @Composable
 private fun Desk(
-    state: AppState, renderer: com.moperator.video.VideoRenderer, upper: CardPager, lower: CardPager,
+    state: AppState, video: com.moperator.video.LiveVideo, upper: CardPager, lower: CardPager,
     sliceEdit: Boolean, width: Dp, height: Dp, fold: Pair<Dp, Dp>?,
 ) {
     val reel = rememberSaveable(saver = CardPager.saver(UPPER.size, 2)) { CardPager(UPPER.size, upper.current, 2) }
@@ -368,7 +375,7 @@ private fun Desk(
         }) { page ->
             Card(when (page) { reel.current -> "first"; reel.current + 1 -> "upper"; else -> null }) {
                 when (page) {
-                    0 -> VideoPage(state, renderer)
+                    0 -> VideoPage(state, video)
                     1 -> PatternPage(state)
                     2 -> MixerPage(state, swiped = true)
                     3 -> TempoPage(state)
@@ -433,7 +440,7 @@ private fun BoxWithAspect(modifier: Modifier, content: @Composable androidx.comp
 
 /** The song's video alone on black, where the video panel sits; tap anywhere to leave. */
 @Composable
-private fun Preview(state: AppState, renderer: com.moperator.video.VideoRenderer) {
+private fun Preview(state: AppState, video: com.moperator.video.LiveVideo) {
     BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black).clickable(interactionSource = null, indication = null) { state.closePreview() }) {
         val top = 113.dp.coerceAtMost((maxHeight - 32.dp).coerceAtLeast(0.dp))
         val panelWidth = minOf(maxWidth, 520.dp, (maxHeight - top - 32.dp).coerceAtLeast(0.dp) * (6f / 5))
@@ -441,11 +448,7 @@ private fun Preview(state: AppState, renderer: com.moperator.video.VideoRenderer
             Spacer(Modifier.height(top))
             BoxWithAspect(Modifier.width(panelWidth)) {
                 Canvas(Modifier.fillMaxSize().padding(horizontal = panelWidth / 12).clip(CARD)) {
-                    state.videoTick
-                    drawIntoCanvas {
-                        renderer.draw(it.gfx(), size.width.toInt(), size.height.toInt(), state.engine, state.song, state.engine.framesRendered, state.videoClock.frame,
-                            previewTrack = state.engine.videoTrackFor(if (state.fxPanel) 0 else state.track))
-                    }
+                    drawIntoCanvas { video.draw(it.gfx(), size.width.toInt(), size.height.toInt()) }
                 }
             }
             Spacer(Modifier.weight(1f))
@@ -736,11 +739,11 @@ private fun BottomBar(state: AppState, widest: Dp = 520.dp, height: Dp = 66.dp) 
 // ------------------------------------------------------------------ overlays
 
 @Composable
-private fun Overlays(state: AppState, upperPage: Int, lowerPage: Int, renderer: com.moperator.video.VideoRenderer) {
+private fun Overlays(state: AppState, upperPage: Int, lowerPage: Int, video: com.moperator.video.LiveVideo) {
     FxMenu(state)
     if (state.showFile) FileScreen(state)
     if (state.showSample) SampleScreen(state)
-    if (state.preview && !state.importing) Preview(state, renderer)
+    if (state.preview && !state.importing) Preview(state, video)
     state.busy?.let { label ->
         if (label == "EXPORTING") ExportScreen(state) else if (label == "LOADING") {
 
