@@ -272,6 +272,7 @@ class Engine(private val song: Song) {
     // Mix (audio thread only)
     private val masterFx = MasterFx()
     private val limiter = OutputLimiter()
+    private val trackGain = FloatArray(TRACKS)
     private val mixLeft = FloatArray(32)
     private val mixRight = FloatArray(32)
     private val mixPositions = DoubleArray(32)
@@ -469,6 +470,13 @@ class Engine(private val song: Song) {
             }
             for (v in voices) if (v.busy) v.renderBlock(trackBlock[v.track], count, bend[v.track].toFloat(), playbackRate, meterBlock[v.track])
             blockPower.fill(0f)
+            for (t in 0 until TRACKS) {
+                val fader = tracks[t].volume
+                trackGain[t] = if (song.quadraticFaders) {
+                    val f = fader.coerceIn(0f, 1f)
+                    4f * f * f * BASE_GAIN
+                } else faderGain(fader)
+            }
             for (sample in 0 until count) {
                 curFrame = framesRendered + offset + sample
                 var left = 0f
@@ -478,11 +486,7 @@ class Engine(private val song: Song) {
                         val meter = meterFx[t][ch].process(meterBlock[t][ch][sample])
                         blockPower[t] += meter * meter
                     }
-                    val fader = tracks[t].volume
-                    val gain = if (song.quadraticFaders) {
-                        val f = fader.coerceIn(0f, 1f)
-                        4f * f * f * BASE_GAIN
-                    } else faderGain(fader)
+                    val gain = trackGain[t]
                     left += trackFx[t][0].process(trackBlock[t][0][sample]) * gain / BASE_GAIN
                     right += trackFx[t][1].process(trackBlock[t][1][sample]) * gain / BASE_GAIN
                 }

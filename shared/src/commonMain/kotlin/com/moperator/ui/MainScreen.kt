@@ -81,7 +81,7 @@ fun MainScreen(state: AppState) {
     val video = androidx.compose.runtime.remember(state) { com.moperator.video.LiveVideo() }
     androidx.compose.runtime.DisposableEffect(video) { onDispose { video.close() } }
     LaunchedEffect(Unit) {
-        while (true) state.pace.frame { state.poll(it) }
+        while (true) state.pace.content { state.poll(it) }
     }
     val upper = rememberSaveable(saver = CardPager.saver(UPPER.size)) { CardPager(UPPER.size) }
     val sliceEdit = state.edit && upper.current == 4 && !state.fxPanel

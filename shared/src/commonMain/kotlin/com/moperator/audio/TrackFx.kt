@@ -34,7 +34,14 @@ class TrackFx {
     private var dryGain = 1f
     private var wetGain = 0f
 
+    // With the filter centred the sound passes unchanged. The latest input is enough to refill the ladder,
+    // which forgets older samples there, when a finger moves the filter again.
+    private var bypass = false
+    private val recent = FloatArray(32)
+    private var recentAt = 0
+
     fun reset() {
+        bypass = false
         history.fill(0f); position = 0f
         p = 0f; pole = 0f; resonance = 0f
     }
@@ -45,15 +52,33 @@ class TrackFx {
         other.p = p; other.pole = pole; other.resonance = resonance
         other.pStep = pStep; other.poleStep = poleStep; other.resonanceStep = resonanceStep
         other.dryGain = dryGain; other.wetGain = wetGain
+        other.bypass = bypass; other.recentAt = recentAt
+        recent.copyInto(other.recent)
     }
 
     fun process(x: Float, xy: Int): Float {
+        if (bypass) refill()
         coefficients(1, xyFilter(xy), interpolate = false)
         return process(x)
     }
 
     /** Fixed punch-in filters ramp coefficients from the previous block, including after reset. */
-    fun beginBlock(count: Int, target: Float) = coefficients(count, target, interpolate = true)
+    fun beginBlock(count: Int, target: Float) {
+        if (target == .5f && position == .5f) {
+            if (!bypass) recent.fill(0f)
+            bypass = true
+            return
+        }
+        if (bypass) refill()
+        coefficients(count, target, interpolate = true)
+    }
+
+    private fun refill() {
+        bypass = false
+        history.fill(0f)
+        coefficients(1, .5f, interpolate = false)
+        for (i in recent.indices) process(recent[(recentAt + i) % recent.size])
+    }
 
     private fun coefficients(count: Int, target: Float, interpolate: Boolean) {
         val slew = count / 4000f
@@ -79,6 +104,11 @@ class TrackFx {
     }
 
     fun process(x: Float): Float {
+        if (bypass) {
+            recent[recentAt] = x
+            recentAt = (recentAt + 1) % recent.size
+            return x
+        }
         val input = x - resonance * (history[4] / (1f + 4f * abs(history[4])))
         var previous = history[0]
         history[0] = input

@@ -12,6 +12,7 @@ class MasterFx {
     internal val filtersSettled get() = mono[0].filtersSettled && mono[1].filtersSettled
     internal fun filterMemory() = mono.map { it.filters() }
     internal fun restoreFilters(memory: List<MonoFx.Filters>) {
+        idle = false
         mono.forEachIndexed { index, channel -> channel.restore(memory[index]) }
     }
 
@@ -27,7 +28,11 @@ class MasterFx {
     /** Effects pressed once FREEZE has caught its sound, which shape the frozen sound instead of the input it no longer hears. */
     private var afterFreeze = 0
 
+    /** No effect is held or fading out, so the sound passes unchanged. */
+    private var idle = false
+
     fun engageMask(mask: Int, stepSamples: Double) {
+        idle = false
         if (mask and (1 shl Fx.FREEZE) != 0 && resting(Fx.FREEZE)) {
             // Whatever is already playing is captured as it sounds. FREEZE still passes
             // its input here, so moving an effect to the other side cannot be heard.
@@ -51,6 +56,13 @@ class MasterFx {
     fun processBlock(input: FloatArray, positions: DoubleArray, count: Int, output: FloatArray,
                      stepSamples: Double, swing: Float = 0f, rightInput: FloatArray = input) {
         require(count in 1..32)
+        if (idle) {
+            for (sample in 0 until count) {
+                output[2 * sample] = input[sample]
+                output[2 * sample + 1] = rightInput[sample]
+            }
+            return
+        }
         fades.forEach { it.begin(count) }
         mono.forEach { it.begin(count) }
         input.copyInto(leftBlock, endIndex = count)
@@ -68,6 +80,7 @@ class MasterFx {
         }
         fades.forEach { it.end() }
         mono.forEach { it.endBlock() }
+        idle = (Fx.LOWPASS..Fx.PHASER).all { resting(it) } && filtersSettled
     }
 
     private fun unit(fx: Int, count: Int, pos: Double, stepSamples: Double, swing: Float) {
